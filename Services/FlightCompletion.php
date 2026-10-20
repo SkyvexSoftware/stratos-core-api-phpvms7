@@ -1,0 +1,304 @@
+<?php
+
+namespace Modules\StratosCore\Services;
+
+use App\Contracts\Service;
+use App\Exceptions\PirepError;
+use App\Models\Acars;
+use App\Models\Enums\AcarsType;
+use App\Models\Enums\PirepFieldSource;
+use App\Models\Enums\PirepState;
+use App\Models\Pirep;
+use App\Models\PirepField;
+use App\Models\PirepFieldValue;
+use App\Services\PirepService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Modules\StratosCore\Events\FlightCompleting;
+use Modules\StratosCore\Events\LandingReportStored;
+use Modules\StratosCore\Models\LandingReport;
+
+/**
+ * Files a flight Stratos has completed: keeps the landing report in the module's
+ * table, then files the PIREP through phpVMS the way its own API does
+ */
+class FlightCompletion extends Service
+{
+    /**
+     * Keys of the completion body that aren't airline submission fields. Any other
+     * top level key is one, sent flat when the airline doesn't nest them.
+     */
+    private const CORE_KEYS = [
+        'tracking_id',
+        'bid_id',
+        'status',
+        'flight_time',
+        'landing_rate',
+        'fuel_used',
+        'block_fuel',
+        'zfw',
+        'simulator_version',
+        'comments',
+        'history',
+        'flight_log',
+        'landing_report',
+        'network',
+        'plugin_data',
+        'additional_fields',
+    ];
+
+    /**
+     * Earth's mean radius in nautical miles
+     */
+    private const EARTH_RADIUS_NMI = 3440.065;
+
+    public function __construct(
+        private readonly SimBriefOfps $ofps,
+        private readonly PirepService $pireps
+    ) {}
+
+    /**
+     * Store the landing report and file the PIREP. The module's data and phpVMS's file()
+     * happen in one transaction, so a failure there leaves the PIREP in progress with
+     * nothing kept, and Stratos can try again.
+     *
+     * submit() runs after the commit, as in phpVMS's own API. Its listeners (bid removal,
+     * auto-accept, notifications, other modules) see the filed PIREP, and one that fails
+     * is reported without undoing the filing.
+     *
+     * @param  array  $payload  The completion body Stratos sent
+     *
+     * @throws \Throwable
+     */
+    public function complete(Pirep $pirep, array $payload): Pirep
+    {
+        [$pirep, $report] = DB::transaction(function () use ($pirep, $payload) {
+            // A second request for the same flight waits here, then sees it filed
+            $locked = Pirep::lockForUpdate()->find($pirep->id);
+            if ($locked === null || ! in_array($locked->state, [PirepState::IN_PROGRESS, PirepState::PAUSED], true)) {
+                throw new PirepError($pirep, 'PIREP has already been submitted');
+            }
+
+            $pirep = $locked;
+
+            event(new FlightCompleting($pirep));
+
+            $report = $this->storeReport($pirep, $payload);
+            $this->storeLogs($pirep, $payload);
+
+            $fares = $pirep->simbrief ? $this->ofps->faresFor($pirep->simbrief) : [];
+            $pirep = $this->pireps->file($pirep, $this->pirepAttrs($pirep, $payload), $this->submissionFields($payload), $fares);
+
+            return [$pirep, $report];
+        });
+
+        Log::info('Stratos: PIREP filed, pirep_id: '.$pirep->id);
+
+        // Without a SimBrief route, draw the filed route the way phpVMS's API does
+        if (! Acars::where(['pirep_id' => $pirep->id, 'type' => AcarsType::ROUTE])->exists()) {
+            try {
+                $this->pireps->saveRoute($pirep);
+            } catch (\Exception $e) {
+                Log::warning('Stratos: could not save the route for PIREP '.$pirep->id.': '.$e->getMessage());
+            }
+        }
+
+        try {
+            $this->pireps->submit($pirep);
+        } catch (\Throwable $e) {
+            Log::error('Stratos: PIREP '.$pirep->id.' is filed, but submitting it failed');
+            report($e);
+        }
+
+        $pirep->refresh();
+
+        if ($report !== null) {
+            try {
+                event(new LandingReportStored($pirep, $report));
+            } catch (\Throwable $e) {
+                Log::error('Stratos: a LandingReportStored listener failed for PIREP '.$pirep->id);
+                report($e);
+            }
+        }
+
+        return $pirep;
+    }
+
+    /**
+     * The native PIREP columns. Stratos sends hours, fpm and lbs.
+     */
+    private function pirepAttrs(Pirep $pirep, array $payload): array
+    {
+        $attrs = [
+            'distance' => $this->distanceFlown($payload['history'] ?? null)
+                ?? (float) $pirep->getRawOriginal('planned_distance'),
+        ];
+
+        // Anything Stratos didn't send is left as it is
+        if (is_numeric($payload['flight_time'] ?? null)) {
+            $attrs['flight_time'] = (int) round($payload['flight_time'] * 60);
+        }
+
+        foreach (['landing_rate', 'fuel_used', 'block_fuel', 'zfw'] as $key) {
+            if (is_numeric($payload[$key] ?? null)) {
+                $attrs[$key] = (float) $payload[$key];
+            }
+        }
+
+        return $attrs;
+    }
+
+    /**
+     * Great circle distance along the track, in nmi. Null when there's no track.
+     */
+    private function distanceFlown(mixed $history): ?float
+    {
+        if (! is_array($history)) {
+            return null;
+        }
+
+        $distance = 0.0;
+        $previous = null;
+        foreach ($history as $point) {
+            if (! is_numeric($point['latitude'] ?? null) || ! is_numeric($point['longitude'] ?? null)) {
+                continue;
+            }
+
+            $current = [deg2rad((float) $point['latitude']), deg2rad((float) $point['longitude'])];
+            if ($previous !== null) {
+                $a = sin(($current[0] - $previous[0]) / 2) ** 2
+                    + cos($previous[0]) * cos($current[0]) * sin(($current[1] - $previous[1]) / 2) ** 2;
+                $distance += 2 * self::EARTH_RADIUS_NMI * asin(min(1.0, sqrt($a)));
+            }
+
+            $previous = $current;
+        }
+
+        return $previous === null || $distance === 0.0 ? null : round($distance, 2);
+    }
+
+    /**
+     * Match the airline's submission fields to phpVMS PIREP fields, by name and then
+     * by slug. Fields nothing matches are dropped.
+     *
+     * @return PirepFieldValue[]
+     */
+    private function submissionFields(array $payload): array
+    {
+        $submitted = is_array($payload['additional_fields'] ?? null)
+            ? $payload['additional_fields']
+            : array_diff_key($payload, array_flip(self::CORE_KEYS));
+
+        // Always written, below, so it isn't looked up as a submission field
+        unset($submitted['simulator_version']);
+
+        $fields = [
+            new PirepFieldValue([
+                'name' => 'simulator_version',
+                'value' => $this->fieldValue($payload['simulator_version'] ?? null),
+                'source' => PirepFieldSource::ACARS,
+            ]),
+        ];
+
+        $pirep_fields = PirepField::all();
+        foreach ($submitted as $key => $value) {
+            $key = (string) $key;
+            $field = $pirep_fields->firstWhere('name', $key)
+                ?? $pirep_fields->firstWhere('slug', str_slug($key));
+
+            if ($field === null) {
+                continue;
+            }
+
+            $fields[] = new PirepFieldValue([
+                'name' => $field->name,
+                'value' => $this->fieldValue($value),
+                'source' => PirepFieldSource::ACARS,
+            ]);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * The landing analyser's report, when Stratos sent one
+     */
+    private function storeReport(Pirep $pirep, array $payload): ?LandingReport
+    {
+        $landing = $payload['landing_report'] ?? null;
+        if (! is_array($landing)) {
+            return null;
+        }
+
+        $touchdown = is_array($landing['touchdown'] ?? null) ? $landing['touchdown'] : [];
+
+        return LandingReport::updateOrCreate(['pirep_id' => $pirep->id], [
+            'landing_rate' => is_numeric($payload['landing_rate'] ?? null) ? (int) round($payload['landing_rate']) : null,
+            'touchdown_g' => $this->numberOrNull($touchdown, 'gForce'),
+            'touchdown_lat' => $this->numberOrNull($touchdown, 'latitude'),
+            'touchdown_lon' => $this->numberOrNull($touchdown, 'longitude'),
+            'landing_score' => is_numeric($landing['compositeScore'] ?? null) ? (int) round($landing['compositeScore']) : null,
+            'landing_grade' => is_string($landing['grade'] ?? null) ? mb_substr($landing['grade'], 0, 4) : null,
+            'landing_report' => $landing,
+        ]);
+    }
+
+    /**
+     * The flight log and the pilot's comments, as ACARS log lines
+     */
+    private function storeLogs(Pirep $pirep, array $payload): void
+    {
+        $lines = array_merge(
+            is_array($payload['flight_log'] ?? null) ? $payload['flight_log'] : [],
+            is_array($payload['comments'] ?? null) ? $payload['comments'] : [],
+        );
+
+        foreach ($lines as $line) {
+            if (! is_array($line) || ! is_scalar($line['event'] ?? null) || (string) $line['event'] === '') {
+                continue;
+            }
+
+            Acars::create([
+                'pirep_id' => $pirep->id,
+                'type' => AcarsType::LOG,
+                'log' => Str::limit((string) $line['event'], 250),
+                'created_at' => $this->timestamp($line['timestamp'] ?? null),
+            ]);
+        }
+    }
+
+    private function timestamp(mixed $value): Carbon
+    {
+        if (is_string($value) && $value !== '') {
+            try {
+                return Carbon::parse($value)->setTimezone('UTC');
+            } catch (\Exception) {
+            }
+        }
+
+        return Carbon::now('UTC');
+    }
+
+    /**
+     * pirep_field_values.value is a string column
+     */
+    private function fieldValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_bool($value) || is_array($value)) {
+            $value = json_encode($value);
+        }
+
+        return mb_substr((string) $value, 0, 255);
+    }
+
+    private function numberOrNull(array $data, string $key): ?float
+    {
+        return is_numeric($data[$key] ?? null) ? (float) $data[$key] : null;
+    }
+}

@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\StratosCore\Http\Controllers\Api\BookingController;
 use Modules\StratosCore\Http\Controllers\Api\DataController;
+use Modules\StratosCore\Http\Controllers\Api\FlightCompleteController;
 use Modules\StratosCore\Http\Controllers\Api\FlightStartController;
 use Modules\StratosCore\Http\Controllers\Api\FlightUpdateController;
 use Modules\StratosCore\Http\Controllers\Api\InfoController;
@@ -33,4 +34,5 @@ Route::middleware(StratosAuth::class)->group(function () {
     Route::post('/flights/unbook', [BookingController::class, 'unbook'])->name('flights.unbook');
     Route::post('/flights/start', [FlightStartController::class, 'start'])->name('flights.start');
     Route::post('/flights/update', [FlightUpdateController::class, 'update'])->name('flights.update');
+    Route::post('/flights/complete', [FlightCompleteController::class, 'complete'])->name('flights.complete');
 });
