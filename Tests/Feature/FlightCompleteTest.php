@@ -161,6 +161,28 @@ class FlightCompleteTest extends TestCase
         $this->assertSame(150, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
     }
 
+    public function test_complete_links_ofp_generated_after_start(): void
+    {
+        ['user' => $user, 'pirep' => $pirep, 'flight' => $flight, 'subfleet' => $subfleet, 'aircraft' => $aircraft] = $this->startFlight();
+
+        $economy = Fare::factory()->create(['code' => 'Y', 'capacity' => 200]);
+        app(FareService::class)->setForSubfleet($subfleet, $economy);
+        $ofp = $this->createOfp([
+            'user_id' => $user->id,
+            'flight_id' => $flight->id,
+            'aircraft_id' => $aircraft[0]->id,
+            'fare_data' => json_encode([['id' => $economy->id, 'count' => 139]]),
+        ]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep))
+            ->assertSuccessful();
+
+        $ofp = SimBrief::find($ofp->id);
+        $this->assertSame($pirep->id, $ofp->pirep_id);
+        $this->assertNull($ofp->flight_id);
+        $this->assertSame(139, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
+    }
+
     public function test_complete_twice(): void
     {
         ['user' => $user, 'pirep' => $pirep] = $this->startFlight();

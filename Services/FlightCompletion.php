@@ -88,8 +88,15 @@ class FlightCompletion extends Service
             $report = $this->storeReport($pirep, $payload);
             $this->storeLogs($pirep, $payload);
 
-            $fares = $pirep->simbrief ? $this->ofps->faresFor($pirep->simbrief) : [];
-            $pirep = $this->pireps->file($pirep, $this->pirepAttrs($pirep, $payload), $this->submissionFields($payload), $fares);
+            // An OFP generated after the flight started is linked here, which releases its aircraft
+            $ofp = $pirep->simbrief ?? ($pirep->flight ? $this->ofps->unusedFor($pirep->user, $pirep->flight) : null);
+            $attrs = $this->pirepAttrs($pirep, $payload);
+            if ($ofp !== null) {
+                $attrs['simbrief_id'] = $ofp->id;
+            }
+
+            $fares = $ofp ? $this->ofps->faresFor($ofp) : [];
+            $pirep = $this->pireps->file($pirep, $attrs, $this->submissionFields($payload), $fares);
 
             return [$pirep, $report];
         });
