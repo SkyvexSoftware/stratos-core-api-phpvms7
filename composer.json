@@ -1,0 +1,21 @@
+{
+  "name": "skyvexsoftware/stratos-core-api",
+  "description": "Stratos ACARS API for phpVMS 7.",
+  "type": "phpvms-module",
+  "license": "MIT",
+  "authors": [
+    { "name": "Skyvex Software", "homepage": "https://skyvexsoftware.com" }
+  ],
+  "autoload": {
+    "psr-4": {
+      "Modules\\StratosCore\\": ""
+    }
+  },
+  "extra": {
+    "phpvms": {
+      "module": "StratosCore"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

@@ -1,0 +1,22 @@
+{
+  "name": "StratosCore",
+  "alias": "stratos",
+  "registry_id": "skyvexsoftware/stratos-core-api",
+  "version": "1.0.0",
+  "description": "Stratos ACARS API for phpVMS 7.",
+  "attribution": {
+    "text": "Skyvex Software",
+    "url": "https://skyvexsoftware.com"
+  },
+  "keywords": ["stratos", "acars", "api", "skyvex"],
+  "active": 1,
+  "order": 0,
+  "providers": [
+    "Modules\\StratosCore\\Providers\\StratosCoreServiceProvider",
+    "Modules\\StratosCore\\Providers\\RouteServiceProvider",
+    "Modules\\StratosCore\\Providers\\EventServiceProvider"
+  ],
+  "aliases": {},
+  "files": [],
+  "requires": []
+}
