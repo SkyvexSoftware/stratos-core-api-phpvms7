@@ -114,3 +114,7 @@ Errors: 404 and 409 as for update, 413 when a multipart upload was too large to 
 ### POST /flights/cancel
 
 No body needed. Cancels the pilot's most recently updated flight in progress (or `tracking_id` if sent). Returns 204. 404 when there is none.
+
+422 when a listener blocked the cancel.
+
+409 when `tracking_id` names a flight that is already finished.

@@ -36,9 +36,9 @@ class PilotController extends Controller
 
         $data = $validator->validated();
 
-        // Same budget as phpVMS's own login: 5 attempts a minute per IP and username.
+        // Same budget as phpVMS's own login: 5 failed attempts a minute per username (not per IP, as X-Forwarded-For is spoofable).
         // The phpVMS API exception handler rewrites a throttle middleware's 429, so count here.
-        $throttleKey = $request->ip().'|'.strtolower($data['username']);
+        $throttleKey = 'stratos-login|'.strtolower($data['username']);
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             return response()->json(
                 ['message' => 'Too many login attempts, please try again shortly'],

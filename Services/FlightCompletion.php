@@ -294,7 +294,7 @@ class FlightCompletion extends Service
             $value = json_encode($value);
         }
 
-        return mb_substr((string) $value, 0, 255);
+        return mb_substr((string) $value, 0, 191);
     }
 
     private function numberOrNull(array $data, string $key): ?float

@@ -131,6 +131,20 @@ class PilotAuthTest extends TestCase
             ->assertJsonStructure(['message']);
     }
 
+    public function test_login_throttle_ignores_forwarded_for_rotation(): void
+    {
+        $body = ['username' => 'Rotator@example.com', 'password' => 'wrong'];
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->withHeader('X-Forwarded-For', '10.0.0.'.$i)
+                ->postJson('/api/stratos/pilot/login', $body)->assertStatus(401);
+        }
+
+        $this->withHeader('X-Forwarded-For', '10.0.0.99')
+            ->postJson('/api/stratos/pilot/login', ['username' => 'rotator@example.com', 'password' => 'x'])
+            ->assertStatus(429);
+    }
+
     public function test_login_without_password_is_a_422_with_message(): void
     {
         $this->postJson('/api/stratos/pilot/login', ['username' => 'someone@example.com'])
