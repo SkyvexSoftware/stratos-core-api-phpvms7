@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\StratosCore\Http\Controllers\Api\BookingController;
 use Modules\StratosCore\Http\Controllers\Api\DataController;
+use Modules\StratosCore\Http\Controllers\Api\FlightStartController;
 use Modules\StratosCore\Http\Controllers\Api\InfoController;
 use Modules\StratosCore\Http\Controllers\Api\PilotController;
 use Modules\StratosCore\Http\Controllers\Api\StatisticsController;
@@ -23,4 +25,10 @@ Route::middleware(StratosAuth::class)->group(function () {
     Route::get('/data/airports', [DataController::class, 'airports'])->name('data.airports');
     Route::get('/data/announcements', [DataController::class, 'announcements'])->name('data.announcements');
     Route::get('/data/news', [DataController::class, 'news'])->name('data.news');
+
+    Route::get('/flights/bookings', [BookingController::class, 'index'])->name('flights.bookings');
+    Route::get('/flights/bookings/{bid}/aircraft', [BookingController::class, 'aircraft'])->name('flights.bookings.aircraft');
+    Route::post('/flights/change-aircraft', [BookingController::class, 'changeAircraft'])->name('flights.change-aircraft');
+    Route::post('/flights/unbook', [BookingController::class, 'unbook'])->name('flights.unbook');
+    Route::post('/flights/start', [FlightStartController::class, 'start'])->name('flights.start');
 });
