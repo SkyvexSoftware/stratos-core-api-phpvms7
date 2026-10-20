@@ -1,0 +1,116 @@
+# API contract
+
+Every route is under `/api/stratos` on the phpVMS site. Bodies are JSON. Errors are `{"message": "..."}`, with a `state` (the PIREP state number) on a 409.
+
+Authentication is the pilot's phpVMS API key, sent as `Authorization: Bearer <key>` (phpVMS's `X-API-KEY` header works too). A missing or wrong key gets phpVMS's own 401. `GET /` and `POST /pilot/login` need no key.
+
+Every response carries CORS headers, and `OPTIONS` requests are answered without running the action.
+
+## Handshake
+
+### GET /
+
+```json
+{ "handler": "Stratos", "api_version": "1.0.0", "module": "StratosCore", "phpvms": "7.0.10" }
+```
+
+## Pilot
+
+### POST /pilot/login
+
+Body: `username` (email or pilot ident) and `password`. Returns the pilot (see verify) plus:
+
+- `token`: the pilot's API key.
+- `expiry`: a unix timestamp one year ahead.
+
+Errors: 422 when a field is missing, 401 for a wrong password or an account that is not active, 429 after 5 failed attempts a minute (with `Retry-After`).
+
+### GET /pilot/verify
+
+```json
+{
+  "db_id": 1, "pilot_id": "QVA0001", "first_name": "Jane", "last_name": "Pilot",
+  "email": "jane@example.com", "rank": "Captain", "rank_level": 4,
+  "rank_image": "", "avatar": "", "profile_url": "https://..."
+}
+```
+
+### GET /pilot/statistics
+
+`hours_flown`, `flights_flown`, `average_landing_rate`, `pireps_filed`, `total_pay`, `location` and `rank_image`. `flight_streak`, `ff_level` and `ff_status` are always null.
+
+## Reference data
+
+### GET /data/aircraft
+
+Active aircraft: `id`, `code`, `name`, `registration`, `minimum_rank`. `service_ceiling`, `maximum_passengers` and `maximum_cargo` are always null, because phpVMS does not hold them.
+
+### GET /data/airports
+
+`code` (ICAO), `name`, `latitude`, `longitude`.
+
+### GET /data/announcements
+
+phpVMS news, newest first: `id`, `title`, `body`, `publish_date`. `subtitle`, `link` and `image` are null.
+
+### GET /data/news
+
+The same posts in the older shape: `title`, `body`, `posted_at`, `posted_by`.
+
+## Bookings
+
+A booking is one of the pilot's phpVMS bids. If the pilot has an unused SimBrief OFP for the flight, its route, level and distance replace the schedule's.
+
+### GET /flights/bookings
+
+A list of bookings: `bid_id`, `code`, `number`, `departure_airport`, `arrival_airport`, `route` (list of fixes), `flight_level`, `distance` (nmi), `flight_time` (decimal hours), `aircraft` and `aircraft_id`, `aircraft_changeable`, `departure_time`, `arrival_time`, `days_of_week`, `notes`, `logo_light`, `logo_dark`.
+
+### GET /flights/bookings/{bid}/aircraft
+
+```json
+{ "changeable": true, "aircraft": [{ "id": 1, "name": "...", "registration": "...", "icao": "B738", "subfleet": "..." }] }
+```
+
+404 when the bid is not the pilot's.
+
+### POST /flights/change-aircraft
+
+Body: `bid_id`, `aircraft_id`. Returns the updated booking. 404 for an unknown bid, 422 when the airline reserved the aircraft at booking or the pilot may not fly the one chosen.
+
+### POST /flights/unbook
+
+Body: `bid_id`. Returns `{"bid_id": 1}`. 404 for an unknown bid.
+
+## Flights
+
+A flight is a PIREP. Its id is the `tracking_id`.
+
+### POST /flights/start
+
+Body: `bid_id`, plus optional simulator fields (`aircraft_icao` is used to pick an aircraft when the booking has none). Returns `{"tracking_id": "..."}`.
+
+The PIREP is prefiled with `source` ACARS, `source_name` "Stratos ACARS" and a PIREP field value `Filed by` = "Stratos ACARS", the same as earlier versions wrote, so reports and modules that look for Stratos flights keep finding them. If the booking already has a flight in progress, that one is returned. Errors: 404 unknown bid, 422 when no aircraft can be chosen or a module blocked the start.
+
+### POST /flights/update
+
+Body: `uuid` (the tracking id), `phase`, `latitude`, `longitude`, `heading`, `altitude`, `ground_speed`. Returns 204.
+
+The phase sets the PIREP status to the phpVMS status with the same meaning: BOARDING to BOARDING, PUSH_BACK to PUSHBACK_TOW, TAXI to TAXI, TAKE_OFF to TAKEOFF, CLIMB to INIT_CLIM, CRUISE to ENROUTE, APPROACH to APPROACH, FINAL to ON_FINAL, LANDED to LANDED, DEBOARDING to ARRIVED and PAUSED to PAUSED. phpVMS has no status for DESCENT, GO_AROUND, REJECTED_TAKE_OFF or TAXI_TO_GATE, so those, and any phase that isn't known, leave the status alone. The position is added to the flight path.
+
+Errors: 404 when the PIREP is not the pilot's, 409 (with `state`) when it is no longer in progress.
+
+### POST /flights/complete
+
+Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, and the airline's submission fields, either at the top level or under `additional_fields`. Returns 204.
+
+Plugin files arrive as multipart: the same JSON in a `payload` field, and one file part per attachment.
+
+The module keeps only the landing report, in `stratos_landing_reports`, and only when one was sent. The PIREP is filed through phpVMS (so auto-accept, awards and bid removal run as usual). Submission fields that match a phpVMS PIREP field are saved to it, and the rest are dropped. `simulator_version` is saved as a PIREP field. The flight log and comments become ACARS log lines.
+
+Plugin data, files and anything else in the body are there for a `FlightCompleting` listener to read from the request (see [events.md](events.md)), so a VA module can keep what it needs.
+
+Errors: 404 and 409 as for update, 413 when a multipart upload was too large to arrive, 422 for an unreadable report or a blocked filing, 500 when it could not be filed (Stratos may try again).
+
+### POST /flights/cancel
+
+No body needed. Cancels the pilot's most recently updated flight in progress (or `tracking_id` if sent). Returns 204. 404 when there is none.

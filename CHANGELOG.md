@@ -1,0 +1,19 @@
+# Changelog
+
+## 1.0.0 - 2026-10-20
+
+A rewrite of the module on phpVMS's own services.
+
+### Added
+
+- Landing reports are kept in `stratos_landing_reports`. Other modules read the rest of the flight report, plugin data and files included, through `request()` in a `FlightCompleting` listener.
+- Five events (`FlightStarting`, `FlightUpdating`, `FlightCompleting`, `LandingReportStored`, `FlightCancelling`) for other modules. They carry the phpVMS models they're about, and listeners read what Stratos sent through `request()`.
+- Starting a flight picks up the pilot's unused SimBrief OFP for the load and route.
+
+### Changed
+
+- Flight phases map only to the phpVMS status with the same meaning. Descent, go-around, rejected takeoff and taxi in have no phpVMS status, so they leave it as it was, and deboarding is ARRIVED (phpVMS retired ON_BLOCK).
+- `rank_level` counts the ranks that need fewer hours than the pilot's, so the first rank is 0, as the Stratos API reference defines it.
+- Needs phpVMS 7.0.10 or later.
+- Sign-in uses phpVMS's own API key middleware, so a bad key gets phpVMS's 401.
+- Upgrading from 0.3.6 is delete, then Add New (see the README).
