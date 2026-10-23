@@ -40,6 +40,8 @@ class FlightStartTest extends TestCase
         $this->assertSame(PirepSource::ACARS, $pirep->source);
         $this->assertSame('Stratos ACARS', $pirep->source_name);
         $this->assertSame('Stratos ACARS', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Filed by'])->value('value'));
+        // Block off waits for pushback, which /flights/update stamps
+        $this->assertNull($pirep->getRawOriginal('block_off_time'));
 
         Event::assertDispatched(PirepPrefiled::class, fn (PirepPrefiled $e) => $e->pirep->id === $pirep->id);
     }

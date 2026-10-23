@@ -95,7 +95,7 @@ The PIREP is prefiled with `source` ACARS, `source_name` "Stratos ACARS" and a P
 
 Body: `uuid` (the tracking id), `phase`, `latitude`, `longitude`, `heading`, `altitude`, `ground_speed`. Returns 204.
 
-The phase sets the PIREP status to the phpVMS status with the same meaning: BOARDING to BOARDING, PUSH_BACK to PUSHBACK_TOW, TAXI to TAXI, TAKE_OFF to TAKEOFF, CLIMB to INIT_CLIM, CRUISE to ENROUTE, APPROACH to APPROACH, FINAL to ON_FINAL, LANDED to LANDED, DEBOARDING to ARRIVED and PAUSED to PAUSED. phpVMS has no status for DESCENT, GO_AROUND, REJECTED_TAKE_OFF or TAXI_TO_GATE, so those, and any phase that isn't known, leave the status alone. The position is added to the flight path.
+The phase sets the PIREP status to the phpVMS status with the same meaning: BOARDING to BOARDING, PUSH_BACK to PUSHBACK_TOW, TAXI to TAXI, TAKE_OFF to TAKEOFF, CLIMB to INIT_CLIM, CRUISE to ENROUTE, APPROACH to APPROACH, FINAL to ON_FINAL, LANDED to LANDED, DEBOARDING to ARRIVED and PAUSED to PAUSED. phpVMS has no status for DESCENT, GO_AROUND, REJECTED_TAKE_OFF or TAXI_TO_GATE, so those, and any phase that isn't known, leave the status alone. The position is added to the flight path. The first PUSH_BACK or TAXI sets the block off time (TAKE_OFF, CLIMB or CRUISE for a flight tracked from mid-air, never PAUSED), and the first DEBOARDING sets the block on time. Each is set once.
 
 Errors: 404 when the PIREP is not the pilot's, 409 (with `state`) when it is no longer in progress.
 

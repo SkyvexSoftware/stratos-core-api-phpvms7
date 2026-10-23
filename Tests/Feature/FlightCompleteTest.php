@@ -183,6 +183,29 @@ class FlightCompleteTest extends TestCase
         $this->assertSame(139, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
     }
 
+    public function test_complete_stamps_block_on_when_missing(): void
+    {
+        // phpVMS's file() does this, for a flight that never reported DEBOARDING
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        Pirep::where('id', $pirep->id)->update(['block_on_time' => null]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep))
+            ->assertSuccessful();
+
+        $this->assertNotNull($pirep->fresh()->getRawOriginal('block_on_time'));
+    }
+
+    public function test_complete_keeps_block_on_from_deboarding(): void
+    {
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        Pirep::where('id', $pirep->id)->update(['block_on_time' => '2026-10-24 03:00:00']);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep))
+            ->assertSuccessful();
+
+        $this->assertSame('2026-10-24 03:00:00', $pirep->fresh()->block_on_time->format('Y-m-d H:i:s'));
+    }
+
     public function test_complete_twice(): void
     {
         ['user' => $user, 'pirep' => $pirep] = $this->startFlight();

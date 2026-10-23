@@ -149,4 +149,57 @@ class FlightUpdateTest extends TestCase
         $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep))
             ->assertSuccessful();
     }
+
+    public function test_block_off_waits_for_pushback_and_stamps_once(): void
+    {
+        $user = User::factory()->create();
+        $pirep = $this->createFlightPirep($user, ['block_off_time' => null, 'block_on_time' => null]);
+
+        // Paused at the gate before pushback
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'PAUSED']))
+            ->assertSuccessful();
+        $this->assertNull($pirep->fresh()->getRawOriginal('block_off_time'));
+
+        Carbon::setTestNow('2026-10-24 01:00:00');
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'PUSH_BACK']))
+            ->assertSuccessful();
+
+        Carbon::setTestNow('2026-10-24 01:10:00');
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'TAXI']))
+            ->assertSuccessful();
+
+        $this->assertSame('2026-10-24 01:00:00', $pirep->fresh()->block_off_time->format('Y-m-d H:i:s'));
+        $this->assertNull($pirep->fresh()->getRawOriginal('block_on_time'));
+        Carbon::setTestNow();
+    }
+
+    public function test_block_off_from_airborne_start(): void
+    {
+        $user = User::factory()->create();
+        $pirep = $this->createFlightPirep($user, ['block_off_time' => null, 'block_on_time' => null]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'CRUISE']))
+            ->assertSuccessful();
+
+        $this->assertNotNull($pirep->fresh()->getRawOriginal('block_off_time'));
+    }
+
+    public function test_block_on_at_first_deboarding(): void
+    {
+        $user = User::factory()->create();
+        $pirep = $this->createFlightPirep($user, ['block_off_time' => '2026-10-24 01:00:00', 'block_on_time' => null]);
+
+        Carbon::setTestNow('2026-10-24 03:00:00');
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'DEBOARDING']))
+            ->assertSuccessful();
+
+        Carbon::setTestNow('2026-10-24 03:05:00');
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, ['phase' => 'DEBOARDING']))
+            ->assertSuccessful();
+
+        $pirep->refresh();
+        $this->assertSame('2026-10-24 03:00:00', $pirep->block_on_time->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-24 01:00:00', $pirep->block_off_time->format('Y-m-d H:i:s'));
+        Carbon::setTestNow();
+    }
 }

@@ -10,6 +10,7 @@ A rewrite of the module on phpVMS's own services.
 - Five events (`FlightStarting`, `FlightUpdating`, `FlightCompleting`, `LandingReportStored`, `FlightCancelling`) for other modules. They carry the phpVMS models they're about, and listeners read what Stratos sent through `request()`.
 - Starting a flight picks up the pilot's unused SimBrief OFP for the load and route.
 - Filing a flight links a SimBrief OFP generated after the flight started, so its aircraft is released straight away.
+- Flight updates set the PIREP's block off time at pushback and block on time at deboarding, so a pause at the gate no longer counts as departure.
 
 ### Changed
 
