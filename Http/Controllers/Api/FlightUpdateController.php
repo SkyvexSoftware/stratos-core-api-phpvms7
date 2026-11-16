@@ -87,10 +87,19 @@ class FlightUpdateController extends Controller
             'heading' => $request->input('heading'),
             'altitude_msl' => $request->input('altitude'),
             'gs' => $request->input('ground_speed'),
+            // Sent only when the airline streams these fields for the phase
+            'altitude_agl' => $this->number($request->input('altitude_agl')),
+            'ias' => $this->number($request->input('indicated_airspeed')),
+            'vs' => $this->number($request->input('vertical_speed')),
         ]);
 
         $pirep->unsetRelation('position');
 
         event(new AcarsUpdate($pirep, $pirep->position));
+    }
+
+    private function number(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
     }
 }

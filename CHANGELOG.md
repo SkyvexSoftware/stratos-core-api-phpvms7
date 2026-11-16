@@ -11,6 +11,7 @@ A rewrite of the module on phpVMS's own services.
 - Starting a flight picks up the pilot's unused SimBrief OFP for the load and route.
 - Filing a flight links a SimBrief OFP generated after the flight started, so its aircraft is released straight away.
 - Flight updates set the PIREP's block off time at pushback and block on time at deboarding, so a pause at the gate no longer counts as departure.
+- Completing a flight writes the block off and block on times Stratos recorded, and position reports keep the AGL altitude, indicated airspeed and vertical speed when the airline streams them.
 
 ### Changed
 

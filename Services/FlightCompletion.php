@@ -143,6 +143,14 @@ class FlightCompletion extends Service
                 ?? (float) $pirep->getRawOriginal('planned_distance'),
         ];
 
+        // The times Stratos recorded at blocks off and on win over the ones stamped from phase reports
+        foreach (['block_off_time', 'block_on_time'] as $key) {
+            $time = $this->utcTime($payload[$key] ?? null);
+            if ($time !== null) {
+                $attrs[$key] = $time;
+            }
+        }
+
         // Anything Stratos didn't send is left as it is
         if (is_numeric($payload['flight_time'] ?? null)) {
             $attrs['flight_time'] = (int) round($payload['flight_time'] * 60);
@@ -155,6 +163,22 @@ class FlightCompletion extends Service
         }
 
         return $attrs;
+    }
+
+    /**
+     * An ISO 8601 time from Stratos in UTC, or null when it's missing or can't be read
+     */
+    private function utcTime(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->utc();
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /**

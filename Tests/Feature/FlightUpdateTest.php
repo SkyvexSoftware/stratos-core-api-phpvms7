@@ -202,4 +202,21 @@ class FlightUpdateTest extends TestCase
         $this->assertSame('2026-10-24 01:00:00', $pirep->block_off_time->format('Y-m-d H:i:s'));
         Carbon::setTestNow();
     }
+
+    public function test_update_stores_streamed_fields_on_position(): void
+    {
+        $user = User::factory()->create();
+        $pirep = $this->createFlightPirep($user);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/update', $this->payload($pirep, [
+            'altitude_agl' => 34120.5,
+            'indicated_airspeed' => 281,
+            'vertical_speed' => -1200,
+        ]))->assertSuccessful();
+
+        $acars = Acars::where('pirep_id', $pirep->id)->first();
+        $this->assertEquals(34120.5, $acars->altitude_agl);
+        $this->assertSame(281, $acars->ias);
+        $this->assertEquals(-1200, $acars->vs);
+    }
 }

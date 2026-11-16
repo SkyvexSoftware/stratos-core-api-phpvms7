@@ -206,6 +206,34 @@ class FlightCompleteTest extends TestCase
         $this->assertSame('2026-10-24 03:00:00', $pirep->fresh()->block_on_time->format('Y-m-d H:i:s'));
     }
 
+    public function test_complete_uses_block_times_from_stratos(): void
+    {
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        Pirep::where('id', $pirep->id)->update(['block_off_time' => '2026-10-24 17:38:00', 'block_on_time' => null]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
+            'block_off_time' => '2026-10-24T17:52:10.000Z',
+            'block_on_time' => '2026-10-25T03:52:40+02:00',
+        ]))->assertSuccessful();
+
+        $pirep->refresh();
+        $this->assertSame('2026-10-24 17:52:10', $pirep->block_off_time->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-25 01:52:40', $pirep->block_on_time->format('Y-m-d H:i:s'));
+    }
+
+    public function test_complete_ignores_unreadable_block_times(): void
+    {
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        Pirep::where('id', $pirep->id)->update(['block_off_time' => '2026-10-24 17:38:00']);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
+            'block_off_time' => 'not a time',
+            'block_on_time' => 12345,
+        ]))->assertSuccessful();
+
+        $this->assertSame('2026-10-24 17:38:00', $pirep->fresh()->block_off_time->format('Y-m-d H:i:s'));
+    }
+
     public function test_complete_twice(): void
     {
         ['user' => $user, 'pirep' => $pirep] = $this->startFlight();

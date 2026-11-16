@@ -93,15 +93,15 @@ The PIREP is prefiled with `source` ACARS, `source_name` "Stratos ACARS" and a P
 
 ### POST /flights/update
 
-Body: `uuid` (the tracking id), `phase`, `latitude`, `longitude`, `heading`, `altitude`, `ground_speed`. Returns 204.
+Body: `uuid` (the tracking id), `phase`, `latitude`, `longitude`, `heading`, `altitude`, `ground_speed`, and `altitude_agl`, `indicated_airspeed` and `vertical_speed` when the airline streams them. Returns 204.
 
-The phase sets the PIREP status to the phpVMS status with the same meaning: BOARDING to BOARDING, PUSH_BACK to PUSHBACK_TOW, TAXI to TAXI, TAKE_OFF to TAKEOFF, CLIMB to INIT_CLIM, CRUISE to ENROUTE, APPROACH to APPROACH, FINAL to ON_FINAL, LANDED to LANDED, DEBOARDING to ARRIVED and PAUSED to PAUSED. phpVMS has no status for DESCENT, GO_AROUND, REJECTED_TAKE_OFF or TAXI_TO_GATE, so those, and any phase that isn't known, leave the status alone. The position is added to the flight path. The first PUSH_BACK or TAXI sets the block off time (TAKE_OFF, CLIMB or CRUISE for a flight tracked from mid-air, never PAUSED), and the first DEBOARDING sets the block on time. Each is set once.
+The phase sets the PIREP status to the phpVMS status with the same meaning: BOARDING to BOARDING, PUSH_BACK to PUSHBACK_TOW, TAXI to TAXI, TAKE_OFF to TAKEOFF, CLIMB to INIT_CLIM, CRUISE to ENROUTE, APPROACH to APPROACH, FINAL to ON_FINAL, LANDED to LANDED, DEBOARDING to ARRIVED and PAUSED to PAUSED. phpVMS has no status for DESCENT, GO_AROUND, REJECTED_TAKE_OFF or TAXI_TO_GATE, so those, and any phase that isn't known, leave the status alone. The position is added to the flight path. The first PUSH_BACK or TAXI sets the block off time (TAKE_OFF, CLIMB or CRUISE for a flight tracked from mid-air, never PAUSED), and the first DEBOARDING sets the block on time. Each is set once, and the times sent on complete replace them.
 
 Errors: 404 when the PIREP is not the pilot's, 409 (with `state`) when it is no longer in progress.
 
 ### POST /flights/complete
 
-Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, and the airline's submission fields, either at the top level or under `additional_fields`. Returns 204.
+Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields, either at the top level or under `additional_fields`. Returns 204.
 
 Plugin files arrive as multipart: the same JSON in a `payload` field, and one file part per attachment.
 
