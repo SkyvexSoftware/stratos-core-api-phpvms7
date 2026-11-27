@@ -14,9 +14,9 @@ phpVMS 7.0.10 or later.
 
 The module adds one table, `stratos_landing_reports`. It keeps only the landing analyser's report. Everything else Stratos sends with a finished flight, plugin data and files included, is there for other modules to read from the request in a `FlightCompleting` listener.
 
-## Upgrading from 0.3.6
+## Upgrading
 
-Do this when no pilot is mid-flight. In Admin > Modules, delete StratosCore, then Add New with the 1.0.0 zip. Your database is untouched.
+phpVMS won't upload a module over one that's installed, so in Admin > Modules delete StratosCore, then Add New with the new zip. Deleting it leaves your database alone, landing reports included, and Add New runs any new migrations. Stratos can't reach your airline for the minute in between, so a quiet time is best. Upgrading from 0.3.6 works the same way.
 
 ## Events
 
