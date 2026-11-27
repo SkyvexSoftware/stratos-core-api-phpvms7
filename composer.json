@@ -1,5 +1,5 @@
 {
-  "name": "skyvexsoftware/stratos-core-api",
+  "name": "skyvexsoftware/stratos-core-api-phpvms7",
   "description": "Stratos ACARS API for phpVMS 7.",
   "type": "phpvms-module",
   "license": "MIT",

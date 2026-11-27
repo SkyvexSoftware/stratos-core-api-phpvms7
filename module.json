@@ -1,7 +1,7 @@
 {
   "name": "StratosCore",
   "alias": "stratos",
-  "registry_id": "skyvexsoftware/stratos-core-api",
+  "registry_id": "skyvexsoftware/stratos-core-api-phpvms7",
   "version": "1.0.0",
   "description": "Stratos ACARS API for phpVMS 7.",
   "attribution": {
