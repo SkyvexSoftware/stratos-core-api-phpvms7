@@ -177,6 +177,23 @@ class FlightStartTest extends TestCase
         $this->assertSame(0, Pirep::where('user_id', $user->id)->count());
     }
 
+    public function test_start_rolls_back_when_prefile_fails(): void
+    {
+        Event::listen(PirepPrefiled::class, function () {
+            throw new \RuntimeException('Listener failed');
+        });
+
+        ['user' => $user, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
+        $bid->update(['aircraft_id' => $aircraft[0]->id]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/start', ['bid_id' => $bid->id])
+            ->assertServerError();
+
+        // Nothing half made, so a retry prefiles from scratch instead of resuming it
+        $this->assertSame(0, Pirep::where('user_id', $user->id)->count());
+        $this->assertSame(0, PirepFieldValue::count());
+    }
+
     public function test_start_listener_receives_models(): void
     {
         ['user' => $user, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();

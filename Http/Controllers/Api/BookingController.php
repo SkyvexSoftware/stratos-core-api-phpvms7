@@ -9,6 +9,7 @@ use App\Services\BidService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\StratosCore\Services\Bookings;
 
@@ -114,7 +115,8 @@ class BookingController extends Controller
             return response()->json(['message' => 'Booking not found'], 404);
         }
 
-        $this->bids->removeBid($bid->flight, $user);
+        // removeBid() deletes the bid, then the unused OFP and the flight's bid flag
+        DB::transaction(fn () => $this->bids->removeBid($bid->flight, $user));
 
         return response()->json(['bid_id' => $bid->id]);
     }

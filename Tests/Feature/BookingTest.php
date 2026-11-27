@@ -3,6 +3,7 @@
 namespace Modules\StratosCore\Tests\Feature;
 
 use App\Models\Bid;
+use App\Models\Flight;
 use Modules\StratosCore\Tests\TestCase;
 
 class BookingTest extends TestCase
@@ -147,6 +148,20 @@ class BookingTest extends TestCase
             ->assertOk();
 
         $this->assertNull(Bid::find($bid->id));
+    }
+
+    public function test_unbook_rolls_back_when_a_later_write_fails(): void
+    {
+        ['user' => $user, 'bid' => $bid] = $this->createBooking();
+
+        Flight::saving(function () {
+            throw new \RuntimeException('Write failed');
+        });
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/unbook', ['bid_id' => $bid->id])
+            ->assertServerError();
+
+        $this->assertNotNull(Bid::find($bid->id));
     }
 
     public function test_unbook_unknown_bid(): void

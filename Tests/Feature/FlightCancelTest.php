@@ -41,6 +41,20 @@ class FlightCancelTest extends TestCase
         Event::assertDispatched(FlightCancelling::class, fn ($e) => $e->pirep->id === $pirep->id);
     }
 
+    public function test_cancel_rolls_back_when_a_listener_fails(): void
+    {
+        $user = User::factory()->create();
+        $pirep = $this->createFlightPirep($user);
+
+        Event::listen(PirepCancelled::class, function () {
+            throw new \RuntimeException('Listener failed');
+        });
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/cancel')->assertServerError();
+
+        $this->assertSame(PirepState::IN_PROGRESS, $pirep->fresh()->state);
+    }
+
     public function test_cancel_picks_most_recent(): void
     {
         $user = User::factory()->create();

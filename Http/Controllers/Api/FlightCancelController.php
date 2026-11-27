@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\StratosCore\Events\FlightCancelling;
 use Modules\StratosCore\Exceptions\FlightBlocked;
 use Modules\StratosCore\Support\PirepLookup;
@@ -44,13 +45,16 @@ class FlightCancelController extends Controller
             }
         }
 
+        // A listener's writes and phpVMS's cancel stand or fall together
         try {
-            event(new FlightCancelling($pirep));
+            DB::transaction(function () use ($pirep) {
+                event(new FlightCancelling($pirep));
+
+                $this->pireps->cancel($pirep);
+            });
         } catch (FlightBlocked $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-
-        $this->pireps->cancel($pirep);
 
         return response()->noContent();
     }

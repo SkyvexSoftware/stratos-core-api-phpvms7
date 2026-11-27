@@ -19,4 +19,5 @@ A rewrite of the module on phpVMS's own services.
 - `rank_level` counts the ranks that need fewer hours than the pilot's, so the first rank is 0, as the Stratos API reference defines it.
 - Needs phpVMS 7.0.10 or later.
 - Sign-in uses phpVMS's own API key middleware, so a bad key gets phpVMS's 401.
+- Starting, cancelling and unbooking a flight each run in one transaction, like filing does, so a failure part way leaves nothing half done. Two starts for the same booking now get the same PIREP.
 - Upgrading from 0.3.6 is delete, then Add New (see the README).

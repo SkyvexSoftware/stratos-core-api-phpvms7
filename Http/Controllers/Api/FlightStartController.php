@@ -16,6 +16,7 @@ use App\Services\PirepService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Modules\StratosCore\Events\FlightStarting;
@@ -50,42 +51,52 @@ class FlightStartController extends Controller
             return response()->json(['message' => 'Booking not found'], 404);
         }
 
-        // Pick up a flight already in progress on this booking, e.g. Stratos restarted
-        $pirep = Pirep::where([
-            'user_id' => $user->id,
-            'flight_id' => $bid->flight_id,
-            'state' => PirepState::IN_PROGRESS,
-        ])->orderBy('created_at', 'desc')->first();
-
-        if ($pirep !== null) {
-            return response()->json(['tracking_id' => $pirep->id]);
-        }
-
         try {
-            event(new FlightStarting($user, $bid));
+            [$pirep, $prefiled] = DB::transaction(function () use ($user, $bid, $request) {
+                // A second start for the same booking waits here, then picks up the first one's PIREP
+                Bid::lockForUpdate()->find($bid->id);
 
-            $ofp = $this->ofps->unusedFor($user, $bid->flight);
-            $aircraft = $this->bookings->aircraftForStart($bid, $ofp?->aircraft, $request->input('aircraft_icao'));
-            if ($aircraft === null) {
-                return response()->json(['message' => 'Pick an aircraft for this booking in Stratos before starting.'], 422);
-            }
+                // Pick up a flight already in progress on this booking, e.g. Stratos restarted
+                $pirep = Pirep::where([
+                    'user_id' => $user->id,
+                    'flight_id' => $bid->flight_id,
+                    'state' => PirepState::IN_PROGRESS,
+                ])->orderBy('created_at', 'desc')->first();
 
-            $fields = [
-                new PirepFieldValue([
-                    'name' => 'Filed by',
-                    'value' => 'Stratos ACARS',
-                    'source' => PirepFieldSource::ACARS,
-                ]),
-            ];
+                if ($pirep !== null) {
+                    return [$pirep, false];
+                }
 
-            $fares = $ofp ? $this->ofps->faresFor($ofp) : [];
+                event(new FlightStarting($user, $bid));
 
-            $pirep = $this->pireps->prefile($user, $this->pirepAttrs($bid, $aircraft, $ofp), $fields, $fares);
+                $ofp = $this->ofps->unusedFor($user, $bid->flight);
+                $aircraft = $this->bookings->aircraftForStart($bid, $ofp?->aircraft, $request->input('aircraft_icao'));
+                if ($aircraft === null) {
+                    // Thrown rather than returned, so a FlightStarting listener's writes roll back too
+                    throw new FlightBlocked('Pick an aircraft for this booking in Stratos before starting.');
+                }
+
+                $fields = [
+                    new PirepFieldValue([
+                        'name' => 'Filed by',
+                        'value' => 'Stratos ACARS',
+                        'source' => PirepFieldSource::ACARS,
+                    ]),
+                ];
+
+                $fares = $ofp ? $this->ofps->faresFor($ofp) : [];
+
+                // prefile() saves the PIREP, then its OFP, fields and fares, so a failure part way
+                // would otherwise leave a PIREP the next start resumes without its load
+                return [$this->pireps->prefile($user, $this->pirepAttrs($bid, $aircraft, $ofp), $fields, $fares), true];
+            });
         } catch (FlightBlocked|AbstractHttpException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        Log::info('Stratos: PIREP prefiled, pirep_id: '.$pirep->id.', user_id: '.$user->id);
+        if ($prefiled) {
+            Log::info('Stratos: PIREP prefiled, pirep_id: '.$pirep->id.', user_id: '.$user->id);
+        }
 
         return response()->json(['tracking_id' => $pirep->id]);
     }
