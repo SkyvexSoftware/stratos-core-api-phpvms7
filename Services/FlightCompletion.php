@@ -27,29 +27,6 @@ use Modules\StratosCore\Models\LandingReport;
 class FlightCompletion extends Service
 {
     /**
-     * Keys of the completion body that aren't airline submission fields. Any other
-     * top level key is one, sent flat when the airline doesn't nest them.
-     */
-    private const CORE_KEYS = [
-        'tracking_id',
-        'bid_id',
-        'status',
-        'flight_time',
-        'landing_rate',
-        'fuel_used',
-        'block_fuel',
-        'zfw',
-        'simulator_version',
-        'comments',
-        'history',
-        'flight_log',
-        'landing_report',
-        'network',
-        'plugin_data',
-        'additional_fields',
-    ];
-
-    /**
      * Earth's mean radius in nautical miles
      */
     private const EARTH_RADIUS_NMI = 3440.065;
@@ -211,16 +188,17 @@ class FlightCompletion extends Service
     }
 
     /**
-     * Match the airline's submission fields to phpVMS PIREP fields, by name and then
-     * by slug. Fields nothing matches are dropped.
+     * The airline's fields from the nested additional_fields object, as PIREP field values.
+     * One that matches a phpVMS PIREP field, by name and then by slug, takes its name;
+     * any other keeps the key Stratos sent, unless the admin page's switch is off.
      *
      * @return PirepFieldValue[]
      */
     private function submissionFields(array $payload): array
     {
-        $submitted = is_array($payload['additional_fields'] ?? null)
-            ? $payload['additional_fields']
-            : array_diff_key($payload, array_flip(self::CORE_KEYS));
+        // Only the nested object counts; Console tells airlines the module ignores top level fields
+        $submitted = is_array($payload['additional_fields'] ?? null) ? $payload['additional_fields'] : [];
+        $storeAll = (string) kvp('stratos.store_all_fields', '1') !== '0';
 
         // Always written, below, so it isn't looked up as a submission field
         unset($submitted['simulator_version']);
@@ -239,12 +217,13 @@ class FlightCompletion extends Service
             $field = $pirep_fields->firstWhere('name', $key)
                 ?? $pirep_fields->firstWhere('slug', str_slug($key));
 
-            if ($field === null) {
+            // The admin page's switch: off keeps only the fields the airline defined in phpVMS
+            if ($field === null && ! $storeAll) {
                 continue;
             }
 
             $fields[] = new PirepFieldValue([
-                'name' => $field->name,
+                'name' => $field?->name ?? $key,
                 'value' => $this->fieldValue($value),
                 'source' => PirepFieldSource::ACARS,
             ]);

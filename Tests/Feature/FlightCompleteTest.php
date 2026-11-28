@@ -249,36 +249,54 @@ class FlightCompleteTest extends TestCase
         $this->assertSame(2, Acars::where(['pirep_id' => $pirep->id, 'type' => AcarsType::LOG])->count());
     }
 
-    public function test_submission_fields_match_by_name_then_slug(): void
+    public function test_nested_fields_are_all_stored(): void
     {
         PirepField::create(['name' => 'Cargo Type']);
-        PirepField::create(['name' => 'Pax Count']);
 
-        // Flat: the fields sit beside the core keys
-        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
-        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
-            'cargo-type' => 'Mail',
-            'Pax Count' => 180,
-            'Unknown Thing' => 'kept',
-        ]))->assertSuccessful();
-
-        $this->assertSame('Mail', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Cargo Type'])->value('value'));
-        $this->assertSame('180', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Pax Count'])->value('value'));
-        $this->assertSame(0, PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Unknown Thing'])->count());
-
-        // Nested under additional_fields
         ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
         $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
             'additional_fields' => [
                 'cargo-type' => 'Freight',
-                'Unknown Thing' => 'kept too',
+                'landing_ias' => 132,
+                'simulator_version' => 'MSFS 2024',
+            ],
+        ]))->assertSuccessful();
+
+        // A defined phpVMS field gives its name; anything else keeps the key Stratos sent
+        $this->assertSame('Freight', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Cargo Type'])->value('value'));
+        $this->assertSame('132', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'landing_ias'])->value('value'));
+        $this->assertSame('MSFS 2024', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'simulator_version'])->value('value'));
+    }
+
+    public function test_only_defined_fields_are_stored_when_the_switch_is_off(): void
+    {
+        PirepField::create(['name' => 'Cargo Type']);
+        kvp_save('stratos.store_all_fields', '0');
+
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
+            'additional_fields' => [
+                'cargo-type' => 'Freight',
+                'landing_ias' => 132,
                 'simulator_version' => 'MSFS 2024',
             ],
         ]))->assertSuccessful();
 
         $this->assertSame('Freight', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Cargo Type'])->value('value'));
         $this->assertSame('MSFS 2024', PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'simulator_version'])->value('value'));
-        $this->assertSame(0, PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Unknown Thing'])->count());
+        $this->assertSame(0, PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'landing_ias'])->count());
+    }
+
+    public function test_top_level_fields_are_ignored(): void
+    {
+        PirepField::create(['name' => 'Pax Count']);
+
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight();
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep, [
+            'Pax Count' => 180,
+        ]))->assertSuccessful();
+
+        $this->assertSame(0, PirepFieldValue::where(['pirep_id' => $pirep->id, 'name' => 'Pax Count'])->count());
     }
 
     public function test_complete_multipart(): void

@@ -19,6 +19,7 @@ A rewrite of the module on phpVMS's own services.
 
 - Flight phases map only to the phpVMS status with the same meaning. Descent, go-around, rejected takeoff and taxi in have no phpVMS status, so they leave it as it was, and deboarding is ARRIVED (phpVMS retired ON_BLOCK).
 - `rank_level` counts the ranks that need fewer hours than the pilot's, so the first rank is 0, as the Stratos API reference defines it.
+- Every field Stratos sends in `additional_fields` is stored as a PIREP field value, under the matching phpVMS PIREP field's name or else its own key. The admin page can limit it to the fields defined in phpVMS. Fields sent at the top level are ignored.
 - Needs phpVMS 7.0.10 or later.
 - Sign-in uses phpVMS's own API key middleware, so a bad key gets phpVMS's 401.
 - Starting, cancelling and unbooking a flight each run in one transaction, like filing does, so a failure part way leaves nothing half done. Two starts for the same booking now get the same PIREP.

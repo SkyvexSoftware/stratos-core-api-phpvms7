@@ -101,11 +101,11 @@ Errors: 404 when the PIREP is not the pilot's, 409 (with `state`) when it is no 
 
 ### POST /flights/complete
 
-Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields, either at the top level or under `additional_fields`. Returns 204.
+Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields under `additional_fields`. Returns 204.
 
 Plugin files arrive as multipart: the same JSON in a `payload` field, and one file part per attachment.
 
-The module keeps only the landing report, in `stratos_landing_reports`, and only when one was sent. The PIREP is filed through phpVMS (so auto-accept, awards and bid removal run as usual). Submission fields that match a phpVMS PIREP field are saved to it, and the rest are dropped. `simulator_version` is saved as a PIREP field. The flight log and comments become ACARS log lines.
+The module keeps only the landing report, in `stratos_landing_reports`, and only when one was sent. The PIREP is filed through phpVMS (so auto-accept, awards and bid removal run as usual). Each entry in `additional_fields` is saved as a PIREP field value: one that matches a phpVMS PIREP field (by name, then slug) takes that field's name, and any other keeps its key. With the admin page's "Save every value Stratos sends" off, only the matching ones are saved. Submission fields sent at the top level are ignored. `simulator_version` is always saved as a PIREP field. The flight log and comments become ACARS log lines.
 
 Plugin data, files and anything else in the body are there for a `FlightCompleting` listener to read from the request (see [events.md](events.md)), so a VA module can keep what it needs.
 

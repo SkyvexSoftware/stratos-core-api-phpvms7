@@ -14,6 +14,8 @@ use Tests\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    private string $kvpPath;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -25,6 +27,17 @@ abstract class TestCase extends BaseTestCase
         $this->app->register(RouteServiceProvider::class);
 
         Artisan::call('module:migrate', ['module' => 'StratosCore', '--force' => true]);
+
+        // phpVMS's key-value store is a file, so keep the tests out of the install's own
+        $this->kvpPath = tempnam(sys_get_temp_dir(), 'stratos-kvp');
+        config(['phpvms.kvp_storage_path' => $this->kvpPath]);
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->kvpPath);
+
+        parent::tearDown();
     }
 
     /**

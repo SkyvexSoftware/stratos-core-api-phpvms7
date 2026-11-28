@@ -52,6 +52,27 @@
 
   <div class="card border-blue-bottom">
     <div class="content">
+      <h6>PIREP field values</h6>
+      <p>Stratos can send extra values with each flight, such as the runway used or the landing speed. You choose
+        which ones in Stratos Console, under Flight Tracking &gt; Additional fields. They're saved on the PIREP and show
+        on its page.</p>
+      <form method="post" action="{{ route('admin.stratos.fields') }}">
+        @csrf
+        <div class="checkbox">
+          <label>
+            <input type="checkbox" name="store_all_fields" value="1" @checked($storeAllFields)>
+            Save every value Stratos sends
+          </label>
+        </div>
+        <p class="help-block">Turn this off to choose here instead: a value is then saved only when you've added a
+          field with the same name on the <a href="{{ route('admin.pirepfields.index') }}">PIREP Fields</a> page.</p>
+        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card border-blue-bottom">
+    <div class="content">
       <h6>phpVMS settings that change Stratos</h6>
       <table class="table table-hover">
         <tbody>

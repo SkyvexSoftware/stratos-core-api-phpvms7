@@ -16,7 +16,7 @@ The module adds one table, `stratos_landing_reports`. It keeps only the landing 
 
 ## Admin page
 
-Admin > Stratos (under addons) shows the address to paste into Stratos Console, the module and phpVMS versions, the phpVMS settings that change what pilots see in Stratos, and recent Stratos activity. Add your airline's Stratos ID there, or paste the address of its page in Console, to link straight to its Console pages. The ID is kept in phpVMS's key-value store (`storage/app/kvp.json`), so it survives an upgrade.
+Admin > Stratos (under addons) shows the address to paste into Stratos Console, the module and phpVMS versions, the phpVMS settings that change what pilots see in Stratos, and recent Stratos activity. It also has the switch for PIREP field values: every value Stratos sends in `additional_fields` is saved on the PIREP (on by default), or, with it off, only those with a field of the same name on phpVMS's PIREP Fields page. Add your airline's Stratos ID there, or paste the address of its page in Console, to link straight to its Console pages. Both are kept in phpVMS's key-value store (`storage/app/kvp.json`), so it survives an upgrade.
 
 ## Upgrading
 

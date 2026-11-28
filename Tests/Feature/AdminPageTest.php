@@ -10,24 +10,6 @@ use Modules\StratosCore\Tests\TestCase;
 
 class AdminPageTest extends TestCase
 {
-    private string $kvpPath;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // The key-value store is a file, so keep the tests out of the install's own
-        $this->kvpPath = tempnam(sys_get_temp_dir(), 'stratos-kvp');
-        config(['phpvms.kvp_storage_path' => $this->kvpPath]);
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->kvpPath);
-
-        parent::tearDown();
-    }
-
     public function test_admin_sees_connection_settings_and_activity(): void
     {
         setting_save('bids.block_aircraft', true);
@@ -60,6 +42,8 @@ class AdminPageTest extends TestCase
 
     public function test_saving_a_console_address_keeps_the_airline_id(): void
     {
+        // Set here, so a local STRATOS_CONSOLE_URL in the install's .env can't change it
+        config(['stratos.console_url' => 'https://skyvexsoftware.com']);
         $admin = $this->createAdminUser();
 
         $this->actingAs($admin)->post('/admin/stratos', [
@@ -93,6 +77,29 @@ class AdminPageTest extends TestCase
             ->assertRedirect('/admin/stratos');
 
         $this->assertSame('', kvp('stratos.airline_id'));
+    }
+
+    public function test_turning_off_store_all_fields(): void
+    {
+        $admin = $this->createAdminUser();
+
+        $this->actingAs($admin)->get('/admin/stratos')->assertViewHas('storeAllFields', true);
+
+        // An unticked box sends nothing
+        $this->actingAs($admin)->post('/admin/stratos/fields', [])->assertRedirect('/admin/stratos');
+
+        $this->assertSame('0', kvp('stratos.store_all_fields'));
+        $this->actingAs($admin)->get('/admin/stratos')->assertViewHas('storeAllFields', false);
+
+        $this->actingAs($admin)->post('/admin/stratos/fields', ['store_all_fields' => '1']);
+        $this->assertSame('1', kvp('stratos.store_all_fields'));
+    }
+
+    public function test_pilots_cannot_change_store_all_fields(): void
+    {
+        $this->actingAs(User::factory()->create())->post('/admin/stratos/fields', [])->assertRedirect();
+
+        $this->assertNull(kvp('stratos.store_all_fields'));
     }
 
     public function test_the_modules_list_link_reaches_it(): void

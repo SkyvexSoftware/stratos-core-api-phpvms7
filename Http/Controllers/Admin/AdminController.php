@@ -18,6 +18,9 @@ class AdminController extends Controller
     /** Where the airline's Stratos ID is kept, in phpVMS's key-value store, which outlives a reinstall */
     private const AIRLINE_ID_KEY = 'stratos.airline_id';
 
+    /** Whether every additional field Stratos sends is stored, or only those defined in phpVMS. Missing means on. */
+    private const STORE_ALL_FIELDS_KEY = 'stratos.store_all_fields';
+
     /** phpVMS settings that change what pilots see in Stratos, with what each one does */
     private const SETTINGS = [
         'bids.block_aircraft' => [
@@ -53,6 +56,7 @@ class AdminController extends Controller
                 'Flights' => $console.'/airlines/'.$airlineId.'/flights',
             ],
             'consoleUrl' => $console.'/dashboard',
+            'storeAllFields' => (string) kvp(self::STORE_ALL_FIELDS_KEY, '1') !== '0',
             'settings' => collect(self::SETTINGS)->map(fn (array $about, string $key) => [
                 'name' => $about[0],
                 'about' => $about[1],
@@ -92,6 +96,17 @@ class AdminController extends Controller
 
         kvp_save(self::AIRLINE_ID_KEY, strtolower($match[0]));
         Flash::success('Stratos airline ID saved.');
+
+        return redirect()->route('admin.stratos.index');
+    }
+
+    /**
+     * The switch for storing every additional field Stratos sends as a PIREP field value
+     */
+    public function fields(Request $request): RedirectResponse
+    {
+        kvp_save(self::STORE_ALL_FIELDS_KEY, $request->boolean('store_all_fields') ? '1' : '0');
+        Flash::success('PIREP field values saved.');
 
         return redirect()->route('admin.stratos.index');
     }
