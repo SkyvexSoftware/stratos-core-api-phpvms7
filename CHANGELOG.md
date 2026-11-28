@@ -13,6 +13,8 @@ A rewrite of the module on phpVMS's own services.
 - Flight updates set the PIREP's block off time at pushback and block on time at deboarding, so a pause at the gate no longer counts as departure.
 - Completing a flight writes the block off and block on times Stratos recorded, and position reports keep the AGL altitude, indicated airspeed and vertical speed when the airline streams them.
 
+- An admin page at Admin > Stratos: the Stratos endpoint URL to copy, the module and phpVMS versions, the phpVMS settings that change what pilots see in Stratos, recent Stratos activity, and links to the airline's pages in Stratos Console once its Stratos ID is saved.
+
 ### Changed
 
 - Flight phases map only to the phpVMS status with the same meaning. Descent, go-around, rejected takeoff and taxi in have no phpVMS status, so they leave it as it was, and deboarding is ARRIVED (phpVMS retired ON_BLOCK).
