@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    name: phpVMS ${{ matrix.phpvms }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest phpVMS the module supports, and the newest release
+        phpvms: ['7.0.10', '7.0.13']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: phpvms/phpvms
+          ref: ${{ matrix.phpvms }}
+          path: phpvms
+
+      - uses: actions/checkout@v4
+        with:
+          path: phpvms/modules/StratosCore
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: bcmath, intl, mbstring, pdo_sqlite, sqlite3, zip
+          coverage: none
+
+      - name: Install phpVMS
+        working-directory: phpvms
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Pint
+        working-directory: phpvms
+        run: vendor/bin/pint --test --config modules/StratosCore/pint.json modules/StratosCore
+
+      - name: Tests
+        working-directory: phpvms
+        run: vendor/bin/phpunit -c modules/StratosCore/phpunit.xml --bootstrap bootstrap/autoload.php

@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the module version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "VERSION = '$version'" StratosCore.php
+          jq -e --arg v "$version" '.version == $v' module.json
+
+      - name: Build the zip
+        run: bin/package.sh
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v h="## $version" '$0 ~ "^"h { f = 1; next } /^## / { if (f) exit } f' CHANGELOG.md > notes.md
+          printf '\nUpgrading? See the [upgrade guide](https://docs.skyvexsoftware.com/guide/stratos-api/core#updating).\n' >> notes.md
+          gh release create "$GITHUB_REF_NAME" "dist/StratosCore-$GITHUB_REF_NAME.zip" \
+            --title "Stratos Core $version" --notes-file notes.md --verify-tag
