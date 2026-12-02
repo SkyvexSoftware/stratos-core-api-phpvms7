@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Validator;
 use Modules\StratosCore\Events\FlightStarting;
 use Modules\StratosCore\Exceptions\FlightBlocked;
 use Modules\StratosCore\Services\Bookings;
+use Modules\StratosCore\Services\FlightLoads;
 use Modules\StratosCore\Services\SimBriefOfps;
 
 class FlightStartController extends Controller
@@ -29,12 +30,14 @@ class FlightStartController extends Controller
     public function __construct(
         private readonly Bookings $bookings,
         private readonly SimBriefOfps $ofps,
+        private readonly FlightLoads $loads,
         private readonly PirepService $pireps
     ) {}
 
     /**
      * Prefile a PIREP from a booking, with the load from the pilot's SimBrief OFP when
-     * they have one. The PIREP id is the tracking id Stratos sends with each update.
+     * they have one, or else from phpVMS's load factors. The PIREP id is the tracking id
+     * Stratos sends with each update.
      */
     public function start(Request $request): JsonResponse
     {
@@ -85,6 +88,9 @@ class FlightStartController extends Controller
                 ];
 
                 $fares = $ofp ? $this->ofps->faresFor($ofp) : [];
+                if ($fares === []) {
+                    $fares = $this->loads->generate($bid->flight, $aircraft);
+                }
 
                 // prefile() saves the PIREP, then its OFP, fields and fares, so a failure part way
                 // would otherwise leave a PIREP the next start resumes without its load

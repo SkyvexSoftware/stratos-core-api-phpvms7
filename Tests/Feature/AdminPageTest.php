@@ -23,7 +23,7 @@ class AdminPageTest extends TestCase
         $this->actingAs($this->createAdminUser())->get('/admin/stratos')
             ->assertOk()
             ->assertSee(url('/api/stratos'))
-            ->assertSee('Stratos Core 1.0.0')
+            ->assertSee('Stratos Core 1.0.1')
             ->assertSee('Open Stratos Console')
             ->assertViewHas('filed', 1)
             ->assertViewHas('inProgress', 1)

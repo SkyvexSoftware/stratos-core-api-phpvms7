@@ -6,6 +6,7 @@ use App\Events\PirepFiled;
 use App\Models\Acars;
 use App\Models\Bid;
 use App\Models\Enums\AcarsType;
+use App\Models\Enums\FareType;
 use App\Models\Enums\PirepState;
 use App\Models\Fare;
 use App\Models\Pirep;
@@ -159,6 +160,37 @@ class FlightCompleteTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame(150, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
+    }
+
+    public function test_complete_loads_a_flight_started_without_one(): void
+    {
+        ['user' => $user, 'pirep' => $pirep, 'flight' => $flight, 'subfleet' => $subfleet] = $this->startFlight();
+        $this->assertSame(0, PirepFare::where('pirep_id', $pirep->id)->count());
+
+        // The subfleet got its fares after the flight started, as on 1.0.0 with no OFP
+        $flight->update(['load_factor' => 100, 'load_factor_variance' => 0]);
+        app(FareService::class)->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'Y', 'capacity' => 150, 'type' => FareType::PASSENGER]));
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep))
+            ->assertSuccessful();
+
+        $this->assertSame(150, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
+    }
+
+    public function test_complete_keeps_the_load_from_start(): void
+    {
+        ['user' => $user, 'pirep' => $pirep] = $this->startFlight(function (array $booking) {
+            $booking['flight']->update(['load_factor' => 60, 'load_factor_variance' => 0]);
+            app(FareService::class)->setForSubfleet($booking['subfleet'], Fare::factory()->create(['code' => 'Y', 'capacity' => 100, 'type' => FareType::PASSENGER]));
+        });
+        $this->assertSame(60, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
+
+        $pirep->flight->update(['load_factor' => 100]);
+
+        $this->withToken($user->api_key)->postJson('/api/stratos/flights/complete', $this->payload($pirep))
+            ->assertSuccessful();
+
+        $this->assertSame(60, PirepFare::where(['pirep_id' => $pirep->id, 'code' => 'Y'])->value('count'));
     }
 
     public function test_complete_links_ofp_generated_after_start(): void

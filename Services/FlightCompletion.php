@@ -9,6 +9,7 @@ use App\Models\Enums\AcarsType;
 use App\Models\Enums\PirepFieldSource;
 use App\Models\Enums\PirepState;
 use App\Models\Pirep;
+use App\Models\PirepFare;
 use App\Models\PirepField;
 use App\Models\PirepFieldValue;
 use App\Services\PirepService;
@@ -33,6 +34,7 @@ class FlightCompletion extends Service
 
     public function __construct(
         private readonly SimBriefOfps $ofps,
+        private readonly FlightLoads $loads,
         private readonly PirepService $pireps
     ) {}
 
@@ -73,6 +75,12 @@ class FlightCompletion extends Service
             }
 
             $fares = $ofp ? $this->ofps->faresFor($ofp) : [];
+
+            // A flight started on 1.0.0 without an OFP has no load yet, so give it one now
+            if ($fares === [] && $pirep->aircraft !== null && ! PirepFare::where('pirep_id', $pirep->id)->exists()) {
+                $fares = $this->loads->generate($pirep->flight, $pirep->aircraft);
+            }
+
             $pirep = $this->pireps->file($pirep, $attrs, $this->submissionFields($payload), $fares);
 
             return [$pirep, $report];

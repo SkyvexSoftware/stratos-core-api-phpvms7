@@ -10,6 +10,6 @@ class InfoTest extends TestCase
     {
         $this->get('/api/stratos')
             ->assertOk()
-            ->assertJson(['handler' => 'Stratos', 'api_version' => '1.0.0', 'module' => 'StratosCore']);
+            ->assertJson(['handler' => 'Stratos', 'api_version' => '1.0.1', 'module' => 'StratosCore']);
     }
 }

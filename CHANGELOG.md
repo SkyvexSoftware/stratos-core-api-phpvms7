@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 - 2026-12-02
+
+### Fixed
+
+- A flight started without a SimBrief OFP gets its passengers and cargo from phpVMS's load factors again, as 0.3.6 did, so its PIREP has fares. The flight's own load factor wins over the Flights settings, the separate cargo load factor applies when it's turned on, and the passengers' bags come out of the cargo space. An OFP's load is still used when there is one.
+- A flight started on 1.0.0 without a load gets one when it's filed.
+
 ## 1.0.0 - 2026-10-20
 
 A rewrite of the module on phpVMS's own services.

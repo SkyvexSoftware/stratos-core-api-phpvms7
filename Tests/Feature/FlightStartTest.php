@@ -4,6 +4,7 @@ namespace Modules\StratosCore\Tests\Feature;
 
 use App\Events\PirepPrefiled;
 use App\Models\Aircraft;
+use App\Models\Enums\FareType;
 use App\Models\Enums\PirepSource;
 use App\Models\Enums\PirepState;
 use App\Models\Fare;
@@ -80,18 +81,65 @@ class FlightStartTest extends TestCase
         $this->assertSame($aircraft[1]->id, Pirep::find($trackingId)->aircraft_id);
     }
 
-    public function test_start_without_ofp_sends_no_fares(): void
+    public function test_start_without_ofp_loads_from_load_factors(): void
     {
-        ['user' => $user, 'subfleet' => $subfleet, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
-        app(FareService::class)->setForSubfleet($subfleet, Fare::factory()->create());
+        ['user' => $user, 'flight' => $flight, 'subfleet' => $subfleet, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
+        $flight->update(['load_factor' => 80, 'load_factor_variance' => 0]);
+        $fares = app(FareService::class);
+        $fares->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'Y', 'capacity' => 150, 'type' => FareType::PASSENGER]));
+        $fares->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'C', 'capacity' => 10000, 'type' => FareType::CARGO]));
         $bid->update(['aircraft_id' => $aircraft[0]->id]);
 
         $trackingId = $this->withToken($user->api_key)->postJson('/api/stratos/flights/start', ['bid_id' => $bid->id])
             ->assertOk()
             ->json('tracking_id');
 
-        $this->assertSame(0, PirepFare::where('pirep_id', $trackingId)->count());
+        // 80% of 150 seats, then 80% of the hold left after 120 bags at 35 lb
+        $this->assertSame(120, PirepFare::where(['pirep_id' => $trackingId, 'code' => 'Y'])->value('count'));
+        $this->assertSame(4640, PirepFare::where(['pirep_id' => $trackingId, 'code' => 'C'])->value('count'));
         $this->assertNull(Pirep::find($trackingId)->simbrief);
+    }
+
+    public function test_start_load_factor_settings_and_cargo_factor(): void
+    {
+        $this->updateSetting('flights.default_load_factor', '50');
+        $this->updateSetting('flights.load_factor_variance', '0');
+        $this->updateSetting('flights.use_cargo_load_factor', 'true');
+        $this->updateSetting('flights.default_cargo_load_factor', '25');
+        $this->updateSetting('flights.cargo_load_factor_variance', '0');
+        $this->updateSetting('units.weight', 'kg');
+
+        ['user' => $user, 'flight' => $flight, 'subfleet' => $subfleet, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
+        // 0 is the Dynamic Fares add-on turning static fares off, so the settings apply
+        $flight->update(['load_factor' => 0, 'load_factor_variance' => 0]);
+        $fares = app(FareService::class);
+        $fares->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'Y', 'capacity' => 100, 'type' => FareType::PASSENGER]));
+        $fares->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'C', 'capacity' => 5000, 'type' => FareType::CARGO]));
+        $bid->update(['aircraft_id' => $aircraft[0]->id]);
+
+        $trackingId = $this->withToken($user->api_key)->postJson('/api/stratos/flights/start', ['bid_id' => $bid->id])
+            ->assertOk()
+            ->json('tracking_id');
+
+        // 50 passengers' bags at 35 lb are about 794 kg, leaving 4206 kg, 25% of it cargo
+        $this->assertSame(50, PirepFare::where(['pirep_id' => $trackingId, 'code' => 'Y'])->value('count'));
+        $this->assertSame(1052, PirepFare::where(['pirep_id' => $trackingId, 'code' => 'C'])->value('count'));
+    }
+
+    public function test_start_ofp_without_load_falls_back_to_load_factors(): void
+    {
+        ['user' => $user, 'flight' => $flight, 'subfleet' => $subfleet, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
+        $flight->update(['load_factor' => 100, 'load_factor_variance' => 0]);
+        app(FareService::class)->setForSubfleet($subfleet, Fare::factory()->create(['code' => 'Y', 'capacity' => 150, 'type' => FareType::PASSENGER]));
+
+        $ofp = $this->createOfp(['user_id' => $user->id, 'flight_id' => $flight->id, 'aircraft_id' => $aircraft[0]->id]);
+
+        $trackingId = $this->withToken($user->api_key)->postJson('/api/stratos/flights/start', ['bid_id' => $bid->id])
+            ->assertOk()
+            ->json('tracking_id');
+
+        $this->assertSame(150, PirepFare::where(['pirep_id' => $trackingId, 'code' => 'Y'])->value('count'));
+        $this->assertSame($trackingId, $ofp->fresh()->pirep_id);
     }
 
     public function test_start_ofp_expired_falls_back(): void
@@ -99,7 +147,8 @@ class FlightStartTest extends TestCase
         $this->updateSetting('simbrief.expire_hours', '6');
 
         ['user' => $user, 'flight' => $flight, 'subfleet' => $subfleet, 'aircraft' => $aircraft, 'bid' => $bid] = $this->createBooking();
-        $fare = Fare::factory()->create();
+        $flight->update(['load_factor' => 100, 'load_factor_variance' => 0]);
+        $fare = Fare::factory()->create(['capacity' => 150, 'type' => FareType::PASSENGER]);
         app(FareService::class)->setForSubfleet($subfleet, $fare);
         $bid->update(['aircraft_id' => $aircraft[0]->id]);
 
@@ -114,7 +163,8 @@ class FlightStartTest extends TestCase
             ->assertOk()
             ->json('tracking_id');
 
-        $this->assertSame(0, PirepFare::where('pirep_id', $trackingId)->count());
+        // The load comes from the load factor, not the expired OFP's 10
+        $this->assertSame(150, PirepFare::where('pirep_id', $trackingId)->value('count'));
         $this->assertNull($ofp->fresh()->pirep_id);
         $this->assertNull(SimBrief::where('pirep_id', $trackingId)->first());
     }

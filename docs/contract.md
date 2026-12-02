@@ -89,7 +89,7 @@ A flight is a PIREP. Its id is the `tracking_id`.
 
 Body: `bid_id`, plus optional simulator fields (`aircraft_icao` is used to pick an aircraft when the booking has none). Returns `{"tracking_id": "..."}`.
 
-The PIREP is prefiled with `source` ACARS, `source_name` "Stratos ACARS" and a PIREP field value `Filed by` = "Stratos ACARS", the same as earlier versions wrote, so reports and modules that look for Stratos flights keep finding them. If the booking already has a flight in progress, that one is returned. Errors: 404 unknown bid, 422 when no aircraft can be chosen or a module blocked the start.
+The PIREP is prefiled with `source` ACARS, `source_name` "Stratos ACARS" and a PIREP field value `Filed by` = "Stratos ACARS", the same as earlier versions wrote, so reports and modules that look for Stratos flights keep finding them. The load (passenger and cargo fares) comes from the pilot's unused SimBrief OFP for the flight, or, without one, from phpVMS's load factors: the flight's own, else the Flights settings, with the passengers' bags taken out of the cargo space as phpVMS's SimBrief form does. If the booking already has a flight in progress, that one is returned. Errors: 404 unknown bid, 422 when no aircraft can be chosen or a module blocked the start.
 
 ### POST /flights/update
 

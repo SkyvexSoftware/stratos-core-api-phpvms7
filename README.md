@@ -8,7 +8,7 @@ phpVMS 7.0.10 or later.
 
 ## Install
 
-1. Download `StratosCore-v1.0.0.zip`.
+1. Download `StratosCore-v1.0.1.zip`.
 2. In phpVMS, go to Admin > Modules > Add New and upload the zip.
 3. Check `https://your-site/api/stratos` answers with `"handler": "Stratos"`.
 
