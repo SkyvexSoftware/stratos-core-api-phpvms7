@@ -23,7 +23,7 @@ class AdminPageTest extends TestCase
         $this->actingAs($this->createAdminUser())->get('/admin/stratos')
             ->assertOk()
             ->assertSee(url('/api/stratos'))
-            ->assertSee('Stratos Core 1.0.1')
+            ->assertSee('Stratos Core 1.1.0')
             ->assertSee('Open Stratos Console')
             ->assertViewHas('filed', 1)
             ->assertViewHas('inProgress', 1)
@@ -105,5 +105,34 @@ class AdminPageTest extends TestCase
     public function test_the_modules_list_link_reaches_it(): void
     {
         $this->actingAs($this->createAdminUser())->get('/admin/stratoscore')->assertRedirect('/admin/stratos');
+    }
+
+    public function test_saving_the_webhook_secret_keeps_only_its_hash(): void
+    {
+        $admin = $this->createAdminUser();
+
+        $this->actingAs($admin)->get('/admin/stratos')->assertViewHas('hasBatchSecret', false);
+
+        $this->actingAs($admin)->post('/admin/stratos/secret', ['batch_secret' => 'whsec_pasted'])
+            ->assertRedirect('/admin/stratos');
+
+        $stored = (string) kvp('stratos.batch_secret');
+        $this->assertSame(hash('sha256', 'whsec_pasted'), $stored);
+        $this->assertStringNotContainsString('whsec_pasted', $stored);
+
+        $this->actingAs($admin)->get('/admin/stratos')
+            ->assertViewHas('hasBatchSecret', true)
+            ->assertSee('A secret is set.')
+            ->assertDontSee('whsec_pasted');
+
+        $this->actingAs($admin)->post('/admin/stratos/secret', ['batch_secret' => ''])->assertRedirect('/admin/stratos');
+        $this->assertSame('', kvp('stratos.batch_secret'));
+    }
+
+    public function test_pilots_cannot_change_the_webhook_secret(): void
+    {
+        $this->actingAs(User::factory()->create())->post('/admin/stratos/secret', ['batch_secret' => 'x'])->assertRedirect();
+
+        $this->assertSame('', (string) kvp('stratos.batch_secret', ''));
     }
 }

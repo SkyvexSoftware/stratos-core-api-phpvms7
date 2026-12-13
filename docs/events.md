@@ -7,7 +7,7 @@ All live in `Modules\StratosCore\Events`. Stratos waits for them, so keep listen
 | Event | Properties | Fires |
 |---|---|---|
 | `FlightStarting` | `User $user`, `Bid $bid` | Before a PIREP is prefiled from a booking. A flight already in progress is picked up without it. |
-| `FlightUpdating` | `Pirep $pirep` | Before each position update is applied. |
+| `FlightUpdating` | `Pirep $pirep` | Before each position update is applied, including each position in a batch from `/flights/positions`. In a batch, `request()` holds that position's fields merged over the batch body. |
 | `FlightCompleting` | `Pirep $pirep` | Before a completed flight is filed. |
 | `LandingReportStored` | `Pirep $pirep`, `LandingReport $report` | After the flight is filed and its landing report is saved. Only when Stratos sent a landing report. A listener that fails is logged and does not undo the filing. |
 | `FlightCancelling` | `Pirep $pirep` | Before a flight is cancelled. |
