@@ -99,6 +99,42 @@ The phase sets the PIREP status to the phpVMS status with the same meaning: BOAR
 
 Errors: 404 when the PIREP is not the pilot's, 409 (with `state`) when it is no longer in progress.
 
+### POST /flights/positions
+
+Skyvex Software's batched position updates, for airlines that turn them on in Console (Pro). Instead of every pilot's Stratos posting to `/flights/update`, Skyvex Software posts one request every 15, 30 or 60 seconds carrying every flight's points. It is authenticated with `Authorization: Bearer <webhook secret>`, not a pilot's API key. The secret is the one generated in Console under Settings > Connection > Batched position updates and pasted into Admin > Stratos, where only a hash of it is kept (`stratos.batch_secret` in phpVMS's key-value store). 401 for a missing or wrong secret, or when none is set.
+
+Body:
+
+```json
+{
+  "sent_at": "2026-12-13T10:00:15Z",
+  "flights": [
+    {
+      "uuid": "PIREP id",
+      "pilot_id": 123,
+      "positions": [
+        { "recorded_at": "2026-12-13T09:59:47Z", "uuid": "PIREP id", "phase": "CRUISE", "latitude": -33.94, "longitude": 151.17, "heading": 182, "altitude": 36000, "ground_speed": 451 }
+      ]
+    }
+  ]
+}
+```
+
+Each position is the body Stratos would have posted to `/flights/update`, plus `recorded_at`. `pilot_id` is the pilot's phpVMS user id, and may be null, which skips the ownership check. Positions are written oldest first through the same code as `/flights/update`, so the phase sets the status and block times, the position goes on the flight path with `recorded_at` as its time, and the module and phpVMS events fire for each one (a `FlightUpdating` listener finds the position in `request()`, merged over the batch body). The PIREP is touched once after its last position.
+
+Returns 200 with one result per flight, so one bad flight never fails the others:
+
+```json
+{ "results": [
+  { "uuid": "...", "status": "ok" },
+  { "uuid": "...", "status": "not_found" },
+  { "uuid": "...", "status": "not_in_progress", "state": 1 },
+  { "uuid": "...", "status": "error", "message": "..." }
+] }
+```
+
+`not_found` means no PIREP with that id belongs to `pilot_id`. `not_in_progress` means it is neither in progress nor paused, and carries its `state`. An empty `flights` array is Console's Test connection call and returns `{"results": []}`.
+
 ### POST /flights/complete
 
 Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields under `additional_fields`. Returns 204.

@@ -5,11 +5,13 @@ use Modules\StratosCore\Http\Controllers\Api\BookingController;
 use Modules\StratosCore\Http\Controllers\Api\DataController;
 use Modules\StratosCore\Http\Controllers\Api\FlightCancelController;
 use Modules\StratosCore\Http\Controllers\Api\FlightCompleteController;
+use Modules\StratosCore\Http\Controllers\Api\FlightPositionsController;
 use Modules\StratosCore\Http\Controllers\Api\FlightStartController;
 use Modules\StratosCore\Http\Controllers\Api\FlightUpdateController;
 use Modules\StratosCore\Http\Controllers\Api\InfoController;
 use Modules\StratosCore\Http\Controllers\Api\PilotController;
 use Modules\StratosCore\Http\Controllers\Api\StatisticsController;
+use Modules\StratosCore\Http\Middleware\BatchSecretAuth;
 use Modules\StratosCore\Http\Middleware\StratosAuth;
 
 // Laravel's built-in OPTIONS reply skips route middleware, so preflights match here and
@@ -19,6 +21,11 @@ Route::options('{any}', [InfoController::class, 'index'])->where('any', '.*');
 Route::get('/', [InfoController::class, 'index'])->name('info');
 
 Route::post('/pilot/login', [PilotController::class, 'login'])->name('pilot.login');
+
+// Skyvex Software's batched positions, authenticated by the webhook secret, not a pilot's key
+Route::post('/flights/positions', [FlightPositionsController::class, 'store'])
+    ->middleware(BatchSecretAuth::class)
+    ->name('flights.positions');
 
 Route::middleware(StratosAuth::class)->group(function () {
     Route::get('/pilot/verify', [PilotController::class, 'verify'])->name('pilot.verify');

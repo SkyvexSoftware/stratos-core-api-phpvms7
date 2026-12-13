@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 - 2026-12-13
+
+### Added
+
+- `POST /api/stratos/flights/positions`, for Skyvex Software's batched position updates (Pro). One request carries many flights' points, each written exactly as `/flights/update` writes it, with the flight path time taken from when the point was recorded. Every flight gets its own result, so one bad flight never fails the others.
+- A Webhook secret field on Admin > Stratos. Paste in the secret from Console (Settings > Connection > Batched position updates); only a hash is stored, and it can be removed again.
+
+### Changed
+
+- Position updates are written by one shared service, so `/flights/update` and the batch endpoint behave identically. `/flights/update` itself is unchanged.
+
 ## 1.0.1 - 2026-12-02
 
 ### Fixed

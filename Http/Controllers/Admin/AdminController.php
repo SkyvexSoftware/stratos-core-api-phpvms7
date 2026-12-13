@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Laracasts\Flash\Flash;
+use Modules\StratosCore\Http\Middleware\BatchSecretAuth;
 use Modules\StratosCore\Models\LandingReport;
 use Modules\StratosCore\StratosCore;
 
@@ -56,6 +57,7 @@ class AdminController extends Controller
                 'Flights' => $console.'/airlines/'.$airlineId.'/flights',
             ],
             'consoleUrl' => $console.'/dashboard',
+            'hasBatchSecret' => (string) kvp(BatchSecretAuth::SECRET_KEY, '') !== '',
             'storeAllFields' => (string) kvp(self::STORE_ALL_FIELDS_KEY, '1') !== '0',
             'settings' => collect(self::SETTINGS)->map(fn (array $about, string $key) => [
                 'name' => $about[0],
@@ -107,6 +109,25 @@ class AdminController extends Controller
     {
         kvp_save(self::STORE_ALL_FIELDS_KEY, $request->boolean('store_all_fields') ? '1' : '0');
         Flash::success('PIREP field values saved.');
+
+        return redirect()->route('admin.stratos.index');
+    }
+
+    /**
+     * Save the webhook secret Skyvex Software signs batched position updates with. Only a hash
+     * is kept, so it can't be shown again. Saving it empty removes it.
+     */
+    public function secret(Request $request): RedirectResponse
+    {
+        $secret = trim((string) $request->input('batch_secret', ''));
+
+        if ($secret === '') {
+            kvp_save(BatchSecretAuth::SECRET_KEY, '');
+            Flash::success('Webhook secret removed.');
+        } else {
+            kvp_save(BatchSecretAuth::SECRET_KEY, BatchSecretAuth::hash($secret));
+            Flash::success('Webhook secret saved.');
+        }
 
         return redirect()->route('admin.stratos.index');
     }

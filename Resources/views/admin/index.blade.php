@@ -52,6 +52,30 @@
 
   <div class="card border-blue-bottom">
     <div class="content">
+      <h6>Webhook secret</h6>
+      <p>With batched position updates turned on in Skyvex Software Console, flight positions reach this site in one
+        request every few seconds instead of one per pilot. Generate a secret in Console under Settings &gt;
+        Connection &gt; Batched position updates, then paste it here. It's stored as a hash, so it can't be shown again.</p>
+      <p>
+        <strong>{{ $hasBatchSecret ? 'A secret is set.' : 'No secret is set.' }}</strong>
+        Batched updates are refused until one is.
+      </p>
+      <form method="post" action="{{ route('admin.stratos.secret') }}">
+        @csrf
+        <div class="input-group">
+          <input type="password" name="batch_secret" id="stratos-batch-secret" class="form-control"
+                 autocomplete="off" placeholder="Paste the webhook secret">
+          <span class="input-group-btn">
+            <button type="submit" class="btn btn-primary">Save</button>
+          </span>
+        </div>
+        <p class="help-block">Leave it empty and save to remove the secret.</p>
+      </form>
+    </div>
+  </div>
+
+  <div class="card border-blue-bottom">
+    <div class="content">
       <h6>PIREP field values</h6>
       <p>Stratos can send extra values with each flight, such as the runway used or the landing speed. You choose
         which ones in Stratos Console, under Flight Tracking &gt; Additional fields. They're saved on the PIREP and show
