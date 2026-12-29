@@ -12,6 +12,7 @@ use Illuminate\View\View;
 use Laracasts\Flash\Flash;
 use Modules\StratosCore\Http\Middleware\BatchSecretAuth;
 use Modules\StratosCore\Models\LandingReport;
+use Modules\StratosCore\Services\Diversions;
 use Modules\StratosCore\StratosCore;
 
 class AdminController extends Controller
@@ -36,6 +37,10 @@ class AdminController extends Controller
             'PIREPs: only aircraft at departure airport',
             'Stratos only offers aircraft parked at the departure airport, and a flight can\'t start in one parked elsewhere.',
         ],
+        'pireps.handle_diversion' => [
+            'PIREPs: handle PIREP diversion',
+            'A flight filed as diverted moves its aircraft, pilot and arrival to the airport it landed at.',
+        ],
     ];
 
     public function __construct(private readonly VersionService $version) {}
@@ -59,6 +64,8 @@ class AdminController extends Controller
             'consoleUrl' => $console.'/dashboard',
             'hasBatchSecret' => (string) kvp(BatchSecretAuth::SECRET_KEY, '') !== '',
             'storeAllFields' => (string) kvp(self::STORE_ALL_FIELDS_KEY, '1') !== '0',
+            'repositioningFlights' => (string) kvp(Diversions::REPOSITIONING_KEY, '0') === '1',
+            'handlesDiversions' => (bool) setting('pireps.handle_diversion', false),
             'settings' => collect(self::SETTINGS)->map(fn (array $about, string $key) => [
                 'name' => $about[0],
                 'about' => $about[1],
@@ -109,6 +116,17 @@ class AdminController extends Controller
     {
         kvp_save(self::STORE_ALL_FIELDS_KEY, $request->boolean('store_all_fields') ? '1' : '0');
         Flash::success('PIREP field values saved.');
+
+        return redirect()->route('admin.stratos.index');
+    }
+
+    /**
+     * The switch for creating a repositioning flight when a pilot diverts
+     */
+    public function diversions(Request $request): RedirectResponse
+    {
+        kvp_save(Diversions::REPOSITIONING_KEY, $request->boolean('create_repositioning_flights') ? '1' : '0');
+        Flash::success('Diversions saved.');
 
         return redirect()->route('admin.stratos.index');
     }

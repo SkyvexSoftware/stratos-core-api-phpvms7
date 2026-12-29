@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 - 2026-12-29
+
+### Added
+
+- Flights Stratos files as diverted go through phpVMS's own diversion handling, which moves the aircraft, the pilot and the PIREP's arrival to the airport they landed at. The PIREP gets "Diversion Airport" and "Diversion Reason" field values and the status Diverted.
+- A Diversions card on Admin > Stratos, with an option to create a repositioning flight from the diversion airport to the booked arrival. It's off by default.
+- "Handle PIREP diversion" is in the admin page's list of phpVMS settings that change Stratos.
+
 ## 1.1.0 - 2026-12-13
 
 ### Added

@@ -137,11 +137,23 @@ Returns 200 with one result per flight, so one bad flight never fails the others
 
 ### POST /flights/complete
 
-Body: JSON with `tracking_id`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields under `additional_fields`. Returns 204.
+Body: JSON with `tracking_id`, `status`, `flight_time` (hours), `landing_rate` (fpm), `fuel_used`, `block_fuel`, `zfw`, `simulator_version`, `comments`, `history`, `flight_log`, `landing_report`, `network`, `plugin_data`, optional `block_off_time` and `block_on_time` (ISO 8601, the real time Stratos recorded at blocks off and blocks on), and the airline's submission fields under `additional_fields`. Returns 204.
 
 Plugin files arrive as multipart: the same JSON in a `payload` field, and one file part per attachment.
 
 The module keeps only the landing report, in `stratos_landing_reports`, and only when one was sent. The PIREP is filed through phpVMS (so auto-accept, awards and bid removal run as usual). Each entry in `additional_fields` is saved as a PIREP field value: one that matches a phpVMS PIREP field (by name, then slug) takes that field's name, and any other keeps its key. With the admin page's "Save every value Stratos sends" off, only the matching ones are saved. Submission fields sent at the top level are ignored. `simulator_version` is always saved as a PIREP field. The flight log and comments become ACARS log lines.
+
+A flight with `status` `diverted` also carries:
+
+```json
+"diversion": {
+  "planned_arrival": "YMML", "actual_arrival": "YSSY",
+  "latitude": -33.9461, "longitude": 151.1772,
+  "reason": "weather", "reason_label": "Weather", "reason_text": null
+}
+```
+
+`actual_arrival` is saved as the PIREP field value "Diversion Airport" and the reason (`reason_text`, else `reason_label`, else `reason`) as "Diversion Reason", whatever the admin page's switch says. phpVMS's own diversion handling then moves the arrival, aircraft and pilot, and the module sets the status to DIVERTED. With "Create a repositioning flight when a pilot diverts" on, it also creates the flight from there to the booked arrival. A diversion that's missing or can't be read, or an airport phpVMS doesn't have, never stops the filing: the PIREP files at the booked arrival.
 
 Plugin data, files and anything else in the body are there for a `FlightCompleting` listener to read from the request (see [events.md](events.md)), so a VA module can keep what it needs.
 

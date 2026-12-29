@@ -23,7 +23,7 @@ class AdminPageTest extends TestCase
         $this->actingAs($this->createAdminUser())->get('/admin/stratos')
             ->assertOk()
             ->assertSee(url('/api/stratos'))
-            ->assertSee('Stratos Core 1.1.0')
+            ->assertSee('Stratos Core 1.2.0')
             ->assertSee('Open Stratos Console')
             ->assertViewHas('filed', 1)
             ->assertViewHas('inProgress', 1)
@@ -100,6 +100,42 @@ class AdminPageTest extends TestCase
         $this->actingAs(User::factory()->create())->post('/admin/stratos/fields', [])->assertRedirect();
 
         $this->assertNull(kvp('stratos.store_all_fields'));
+    }
+
+    public function test_repositioning_flights_are_off_until_turned_on(): void
+    {
+        $admin = $this->createAdminUser();
+
+        $this->actingAs($admin)->get('/admin/stratos')->assertViewHas('repositioningFlights', false);
+
+        $this->actingAs($admin)->post('/admin/stratos/diversions', ['create_repositioning_flights' => '1'])
+            ->assertRedirect('/admin/stratos');
+        $this->assertSame('1', kvp('stratos.create_repositioning_flights'));
+        $this->actingAs($admin)->get('/admin/stratos')->assertViewHas('repositioningFlights', true);
+
+        // An unticked box sends nothing
+        $this->actingAs($admin)->post('/admin/stratos/diversions', []);
+        $this->assertSame('0', kvp('stratos.create_repositioning_flights'));
+    }
+
+    public function test_pilots_cannot_turn_on_repositioning_flights(): void
+    {
+        $this->actingAs(User::factory()->create())->post('/admin/stratos/diversions', ['create_repositioning_flights' => '1'])->assertRedirect();
+
+        $this->assertNull(kvp('stratos.create_repositioning_flights'));
+    }
+
+    public function test_the_page_says_when_phpvms_does_not_handle_diversions(): void
+    {
+        $admin = $this->createAdminUser();
+
+        setting_save('pireps.handle_diversion', true);
+        $this->actingAs($admin)->get('/admin/stratos')
+            ->assertViewHas('settings', fn ($settings) => $settings->firstWhere('name', 'PIREPs: handle PIREP diversion')['on'] === true)
+            ->assertDontSee('is off in phpVMS');
+
+        setting_save('pireps.handle_diversion', false);
+        $this->actingAs($admin)->get('/admin/stratos')->assertSee('is off in phpVMS');
     }
 
     public function test_the_modules_list_link_reaches_it(): void

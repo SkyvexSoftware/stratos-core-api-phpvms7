@@ -35,6 +35,7 @@ class FlightCompletion extends Service
     public function __construct(
         private readonly SimBriefOfps $ofps,
         private readonly FlightLoads $loads,
+        private readonly Diversions $diversions,
         private readonly PirepService $pireps
     ) {}
 
@@ -45,7 +46,7 @@ class FlightCompletion extends Service
      *
      * submit() runs after the commit, as in phpVMS's own API. Its listeners (bid removal,
      * auto-accept, notifications, other modules) see the filed PIREP, and one that fails
-     * is reported without undoing the filing.
+     * is reported without undoing the filing. phpVMS handles a diversion there too.
      *
      * @param  array  $payload  The completion body Stratos sent
      *
@@ -53,7 +54,7 @@ class FlightCompletion extends Service
      */
     public function complete(Pirep $pirep, array $payload): Pirep
     {
-        [$pirep, $report] = DB::transaction(function () use ($pirep, $payload) {
+        [$pirep, $report, $diversion] = DB::transaction(function () use ($pirep, $payload) {
             // A second request for the same flight waits here, then sees it filed
             $locked = Pirep::lockForUpdate()->find($pirep->id);
             if ($locked === null || ! in_array($locked->state, [PirepState::IN_PROGRESS, PirepState::PAUSED], true)) {
@@ -81,9 +82,10 @@ class FlightCompletion extends Service
                 $fares = $this->loads->generate($pirep->flight, $pirep->aircraft);
             }
 
-            $pirep = $this->pireps->file($pirep, $attrs, $this->submissionFields($payload), $fares);
+            $diversion = $this->diversions->fields($pirep, $payload);
+            $pirep = $this->pireps->file($pirep, $attrs, $this->submissionFields($payload, $diversion), $fares);
 
-            return [$pirep, $report];
+            return [$pirep, $report, $diversion];
         });
 
         Log::info('Stratos: PIREP filed, pirep_id: '.$pirep->id);
@@ -97,6 +99,10 @@ class FlightCompletion extends Service
             }
         }
 
+        // A diversion changes both while the PIREP is submitted
+        $plannedArrival = $pirep->arr_airport_id;
+        $flight = $pirep->flight;
+
         try {
             $this->pireps->submit($pirep);
         } catch (\Throwable $e) {
@@ -105,6 +111,10 @@ class FlightCompletion extends Service
         }
 
         $pirep->refresh();
+
+        if ($diversion !== []) {
+            $this->diversions->finish($pirep, $plannedArrival, $flight);
+        }
 
         if ($report !== null) {
             try {
@@ -199,10 +209,12 @@ class FlightCompletion extends Service
      * The airline's fields from the nested additional_fields object, as PIREP field values.
      * One that matches a phpVMS PIREP field, by name and then by slug, takes its name;
      * any other keeps the key Stratos sent, unless the admin page's switch is off.
+     * A diversion's fields are always stored, and win over an airline's field of the same name.
      *
+     * @param  array<string, string>  $diversion  From Diversions::fields()
      * @return PirepFieldValue[]
      */
-    private function submissionFields(array $payload): array
+    private function submissionFields(array $payload, array $diversion): array
     {
         // Only the nested object counts; Console tells airlines the module ignores top level fields
         $submitted = is_array($payload['additional_fields'] ?? null) ? $payload['additional_fields'] : [];
@@ -219,9 +231,22 @@ class FlightCompletion extends Service
             ]),
         ];
 
+        foreach ($diversion as $name => $value) {
+            $fields[] = new PirepFieldValue([
+                'name' => $name,
+                'value' => $this->fieldValue($value),
+                'source' => PirepFieldSource::ACARS,
+            ]);
+        }
+
+        $reserved = array_map(str_slug(...), array_keys($diversion));
         $pirep_fields = PirepField::all();
         foreach ($submitted as $key => $value) {
             $key = (string) $key;
+            if (in_array(str_slug($key), $reserved, true)) {
+                continue;
+            }
+
             $field = $pirep_fields->firstWhere('name', $key)
                 ?? $pirep_fields->firstWhere('slug', str_slug($key));
 

@@ -97,6 +97,33 @@
 
   <div class="card border-blue-bottom">
     <div class="content">
+      <h6>Diversions</h6>
+      <p>With <strong>Allow diversions</strong> on in Stratos Console, a pilot who lands away from the booked arrival files
+        the flight as diverted. phpVMS then moves the aircraft, the pilot and the PIREP's arrival to that airport, if it's
+        one of your airports or airport lookup is on.</p>
+      @unless ($handlesDiversions)
+        <p><strong>Handle pirep diversion is off in phpVMS.</strong> Diverted flights are filed at the booked arrival,
+          nothing moves and no repositioning flight is created. Turn it on in
+          <a href="{{ url('/admin/settings') }}">Settings</a>, under PIREPs.</p>
+      @endunless
+      <form method="post" action="{{ route('admin.stratos.diversions') }}">
+        @csrf
+        <div class="checkbox">
+          <label>
+            <input type="checkbox" name="create_repositioning_flights" value="1" @checked($repositioningFlights)>
+            Create a repositioning flight when a pilot diverts
+          </label>
+        </div>
+        <p class="help-block">It's a flight for that pilot from where they landed to the booked arrival, with the route
+          code DV. phpVMS deletes it overnight once the aircraft has moved. If you approve PIREPs by hand, accept a
+          diverted one the same day, because phpVMS also deletes the flight while its PIREP isn't accepted.</p>
+        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card border-blue-bottom">
+    <div class="content">
       <h6>phpVMS settings that change Stratos</h6>
       <table class="table table-hover">
         <tbody>
